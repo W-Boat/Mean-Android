@@ -1,0 +1,46 @@
+package dev.mean.app
+
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import org.junit.Rule
+import org.junit.Test
+
+class ClientTest {
+    @get:Rule val compose=createAndroidComposeRule<MainActivity>()
+    private fun capture(label:String){
+        val folder=InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null)?:return
+        compose.waitForIdle()
+        val image=compose.onRoot().captureToImage().asAndroidBitmap()
+        File(folder,"$label.png").outputStream().use{image.compress(Bitmap.CompressFormat.PNG,100,it)}
+    }
+    @Test fun landingAndTabs(){
+        compose.waitUntil(12000){compose.onAllNodesWithContentDescription("日池").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithContentDescription("日池").assertIsSelected();capture("01-day")
+        compose.onNodeWithContentDescription("新建").performClick()
+        compose.onNodeWithText("随手记").assertExists();capture("02-quick")
+        compose.onNodeWithContentDescription("收起快捷菜单").performClick()
+        listOf("收藏","书桌","我的").forEachIndexed{i,name->
+            compose.onNode(hasContentDescription(name) and hasClickAction()).performClick().assertIsSelected()
+            capture("0${i+3}-space")
+        }
+        compose.onNodeWithText("控件实验室").performScrollTo().performClick()
+        compose.onNodeWithText("基础与触感").assertExists();capture("06-lab")
+    }
+    @Test fun writeAndReopenFromLibrary(){
+        compose.waitUntil(12000){compose.onAllNodesWithContentDescription("新建").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithContentDescription("新建").performClick()
+        compose.onNodeWithText("随手记").performClick()
+        compose.onNodeWithContentDescription("文稿标题").performTextInput("渡口来信")
+        compose.onNodeWithContentDescription("正文").performTextInput("清晨，船还没有来。\n\n卖早点的人推车走过石阶，竹屉上升起一阵薄雾。")
+        compose.onNodeWithContentDescription("收藏文稿").performClick()
+        capture("07-editor")
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNode(hasContentDescription("收藏") and hasClickAction()).performClick()
+        compose.onNodeWithText("渡口来信").assertExists()
+        capture("08-shelf")
+    }
+}
