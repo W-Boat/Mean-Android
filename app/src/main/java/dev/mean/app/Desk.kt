@@ -179,11 +179,11 @@ fun ProfilePage(
             DeskHeading("我的", large = true)
             SleepingCat(Modifier.weight(1f, fill = false).widthIn(max = 148.dp))
         }
+        Spacer(Modifier.height(18.dp))
+        LabEntrance(onLab)
         ProfileSection("完成待办") {
             HeatCalendar(counts = counts, onPick = onDate)
         }
-        Spacer(Modifier.height(18.dp))
-        LabEntrance(onLab)
         ProfileSection("阅读记录") {
             ReadingChart(week)
         }

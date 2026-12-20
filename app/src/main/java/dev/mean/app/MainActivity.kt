@@ -19,6 +19,7 @@ import androidx.compose.runtime.saveable.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.unit.*
 import androidx.core.view.WindowCompat
@@ -93,6 +94,9 @@ class MainActivity: ComponentActivity(){
                     }
                 }
             }
+            val paper=meanPalette().bg
+            Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(116.dp).background(
+                Brush.verticalGradient(0f to Color.Transparent,.36f to paper.copy(.77f),1f to paper)))
             if(quick){
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(.11f)).clickable(interactionSource=null,indication=null){quick=false})
                 QuickBubble({edit(null)},{select(1)},::agent,Modifier.align(Alignment.BottomCenter).padding(bottom=95.dp))

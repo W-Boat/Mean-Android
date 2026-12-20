@@ -1006,7 +1006,7 @@ fun WritingPad(title: String, body: String, onTitle: (String) -> Unit, onBody: (
                 }
             }
             BasicTextField(draft, { change(snapshot().copy(body = it), 1) },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 190.dp).focusRequester(bodyFocus)
+                modifier = Modifier.fillMaxWidth().heightIn(min = 112.dp).focusRequester(bodyFocus)
                     .onFocusChanged { bodyActive = it.isFocused }.semantics { contentDescription = "正文" },
                 textStyle = TextStyle(color = p.ink, fontFamily = song(), fontSize = size.sp, lineHeight = (size * 1.76f).sp, letterSpacing = .4.sp),
                 cursorBrush = SolidColor(p.ink), decorationBox = { inner ->

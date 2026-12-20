@@ -27,7 +27,7 @@ class ClientTest {
             compose.onNode(hasContentDescription(name) and hasClickAction()).performClick().assertIsSelected()
             capture("0${i+3}-space")
         }
-        compose.onNodeWithText("控件实验室").performScrollTo().performClick()
+        compose.onNodeWithText("控件实验室").assertIsDisplayed().performClick()
         compose.onNodeWithText("基础与触感").assertExists();capture("06-lab")
     }
     @Test fun writeAndReopenFromLibrary(){
@@ -37,6 +37,11 @@ class ClientTest {
         compose.onNodeWithContentDescription("文稿标题").performTextInput("渡口来信")
         compose.onNodeWithContentDescription("正文").performTextInput("清晨，船还没有来。\n\n卖早点的人推车走过石阶，竹屉上升起一阵薄雾。")
         compose.onNodeWithContentDescription("收藏文稿").performClick()
+        compose.activityRule.scenario.onActivity { activity ->
+            androidx.core.view.WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+                .hide(androidx.core.view.WindowInsetsCompat.Type.ime())
+        }
+        compose.waitForIdle()
         capture("07-editor")
         compose.onNodeWithContentDescription("返回").performClick()
         compose.onNode(hasContentDescription("收藏") and hasClickAction()).performClick()
