@@ -78,14 +78,16 @@ private fun shortDate(day: LocalDate) = "${day.monthValue}æœˆ${day.dayOfMonth}æ—
 @Composable
 private fun rememberDayClock(): State<LocalDateTime> {
     val focused = LocalWindowInfo.current.isWindowFocused
-    return produceState(initialValue = LocalDateTime.now(), key1 = focused) {
+    val clock = remember { mutableStateOf(LocalDateTime.now()) }
+    LaunchedEffect(focused) {
         while (focused) {
             val now = LocalDateTime.now()
-            value = now
+            clock.value = now
             val elapsed = now.second * 1_000L + now.nano / 1_000_000L
             delay(60_000L - elapsed + 12L)
         }
     }
+    return clock
 }
 
 @Composable
