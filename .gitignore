@@ -1,0 +1,16 @@
+**/build/
+.gradle/
+.kotlin/
+.idea/
+local.properties
+*.iml
+*.apk
+*.aab
+*.jks
+*.keystore
+*.properties.local
+*.env
+.env*
+captures/
+private-fonts/
+app/src/main/res/font/kinghwa.*
