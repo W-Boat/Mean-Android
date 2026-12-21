@@ -205,7 +205,7 @@ fun GalleryPage(
                             letterSpacing = 1.sp, color = p.ink, maxLines = 1)
                         Column(Modifier.weight(1f).padding(start = 7.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(shown.size.toString(), color = p.muted, fontSize = 19.sp, lineHeight = 20.sp, fontFamily = mathFont(), maxLines = 1)
-                            if (info.isNotBlank() && !narrow) Text(info, color = p.muted, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1)
+                            if (info.isNotBlank()) Text(info, color = p.muted, fontSize = if(narrow) 11.sp else 12.sp, lineHeight = 15.sp, maxLines = 1)
                         }
                         Glass(radius = 26.dp) {
                             Row(Modifier.padding(horizontal = 3.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {

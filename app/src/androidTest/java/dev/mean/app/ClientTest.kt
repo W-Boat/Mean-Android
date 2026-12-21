@@ -48,12 +48,16 @@ class ClientTest {
         }
         compose.waitForIdle()
         capture("07-editor")
-        compose.onNodeWithContentDescription("返回").performClick()
-        compose.onNode(hasContentDescription("收藏") and hasClickAction()).performClick()
-        compose.onNodeWithText("渡口来信").assertExists()
+        compose.onNodeWithText("文稿").performClick()
+        compose.onNodeWithContentDescription("收藏").assertIsSelected()
         capture("08-shelf")
+        compose.onNodeWithText("渡口来信").assertExists()
         compose.onNodeWithText("渡口来信").performClick()
         compose.onNodeWithText("清晨，船还没有来。",substring=true).assertExists()
         capture("10-read")
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithContentDescription("日池").performClick().assertIsSelected()
+        compose.onNodeWithContentDescription("收藏").performClick().assertIsSelected()
+        compose.onNodeWithText("渡口来信").assertExists()
     }
 }

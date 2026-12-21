@@ -132,6 +132,7 @@ class MainActivity: ComponentActivity(){
     val p=meanPalette();var draft by rememberSaveable{mutableStateOf("")};var run by rememberSaveable{mutableStateOf("")};var serial by rememberSaveable{mutableIntStateOf(0)}
     val scroll=rememberScrollState();val focus=LocalFocusManager.current
     val scopeForMenu=rememberCoroutineScope()
+    val compact=LocalConfiguration.current.screenHeightDp<720
     fun send(text:String){if(text.isBlank())return;run=text.trim();draft="";serial++;focus.clearFocus()}
     LaunchedEffect(serial){scroll.scrollTo(0)}
     val choices=listOf("整理访谈提纲" to "核对原文", "看本周阅读数据" to "对比图表", "打开交互示例" to "排版预览", "安排阅读日程" to "检查冲突", "复习访谈摘录" to "随堂练习")
@@ -147,14 +148,14 @@ class MainActivity: ComponentActivity(){
             IconAction("flask","交互示例",{send(choices[2].first)})
             IconAction("plus","新练习",{home();draft=""},Modifier.clip(CircleShape).background(p.wash).border(1.dp,p.hair,CircleShape))
         }
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(vertical=14.dp),verticalArrangement=Arrangement.Center){
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(vertical=if(compact)4.dp else 14.dp),verticalArrangement=Arrangement.Center){
             if(run.isBlank()){
-                SleepingCat(Modifier.align(Alignment.CenterHorizontally).size(168.dp,88.dp),ribbon=true)
-                Text("从哪里读起？",Modifier.align(Alignment.CenterHorizontally).padding(top=10.dp),fontSize=33.sp,lineHeight=46.sp,fontFamily=song())
-                Text("写下问题，或从下面挑一项。",color=p.muted,fontFamily=song(),fontSize=15.sp,modifier=Modifier.align(Alignment.CenterHorizontally).padding(top=8.dp,bottom=26.dp))
+                SleepingCat(Modifier.align(Alignment.CenterHorizontally).size(if(compact)132.dp else 168.dp,if(compact)68.dp else 88.dp),ribbon=true)
+                Text("从哪里读起？",Modifier.align(Alignment.CenterHorizontally).padding(top=if(compact)4.dp else 10.dp),fontSize=if(compact)29.sp else 33.sp,lineHeight=if(compact)38.sp else 46.sp,fontFamily=song())
+                Text("写下问题，或从下面挑一项。",color=p.muted,fontFamily=song(),fontSize=15.sp,modifier=Modifier.align(Alignment.CenterHorizontally).padding(top=5.dp,bottom=if(compact)12.dp else 26.dp))
                 choices.forEachIndexed{i,(title,hint)->
                     HorizontalDivider(color=p.hair)
-                    Row(Modifier.fillMaxWidth().heightIn(min=55.dp).gelPress().clickable{send(title)}.padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically){
+                    Row(Modifier.fillMaxWidth().heightIn(min=if(compact)46.dp else 55.dp).gelPress().clickable{send(title)}.padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically){
                         Text("0${i+1}",color=p.sun,fontSize=13.sp,fontFamily=mathFont())
                         Text(title,Modifier.weight(1f).padding(horizontal=13.dp),fontSize=17.sp,fontFamily=song())
                         Text(hint,color=p.muted,fontSize=12.sp);MeanIcon("arrow",null,Modifier.padding(start=6.dp).size(16.dp),p.muted)
