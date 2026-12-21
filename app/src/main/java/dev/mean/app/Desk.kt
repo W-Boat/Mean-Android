@@ -39,8 +39,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 private val deskVerses = listOf(
@@ -54,6 +56,7 @@ private val deskVerses = listOf(
 )
 private val deskPrompts = listOf("今天，有什么值得再读一遍？", "写下窗外最先传来的声音。", "给一年后的自己留句话。", "今天的新发现，起个什么名字好？")
 private val themeNames = listOf("跟随系统", "浅色", "深色")
+private val shortDate = DateTimeFormatter.ofPattern("MM.dd")
 
 @Composable
 private fun deskDate(): LocalDate {
@@ -156,12 +159,13 @@ private fun DeskDigest(note: Note?, output: Boolean, today: LocalDate, write: (N
     var index by rememberSaveable(today) { mutableIntStateOf((today.dayOfYear - 1) % deskPrompts.size) }
     val title = when { note == null -> "今日一题"; output -> "继续写作"; note.starred -> "收藏选读"; else -> "文稿选读" }
     val action = when { note == null -> "快写"; output -> "续写"; else -> "阅读" }
+    val date = note?.let { Instant.ofEpochMilli(it.updated).atZone(ZoneId.systemDefault()).toLocalDate() } ?: today
     Glass(Modifier.fillMaxWidth(), radius = 28.dp) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 7.dp, bottom = 6.dp)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
                 DeskHeading(title)
                 Spacer(Modifier.weight(1f))
-                Text(today.format(DateTimeFormatter.ofPattern("MM.dd")), fontFamily = mathFont(), fontSize = 16.sp, color = p.muted)
+                Text(date.format(shortDate), fontFamily = mathFont(), fontSize = 16.sp, color = p.muted)
                 if (note == null) Box(Modifier.width(38.dp).height(44.dp).clip(CircleShape).gelPress()
                     .semantics { contentDescription = "换个题目" }.clickable(role = Role.Button) { index = (index + 1) % deskPrompts.size },
                     contentAlignment = Alignment.Center) {
@@ -227,17 +231,20 @@ private fun ProfileStatistics(today: LocalDate, views: Map<LocalDate, Int>, task
     val scope = rememberCoroutineScope()
     val motion = motionEnabled()
     val oldest = today.minusDays(364)
-    val all = tasks.groupingBy { it.day }.eachCount()
-    val done = tasks.asSequence().filter { it.done }.groupingBy { it.day }.eachCount()
-    val active = (views.keys + done.keys).associateWith { d ->
-        ((views[d] ?: 0).coerceAtLeast(0).toLong() + (done[d] ?: 0)).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    val all = remember(tasks) { tasks.groupingBy { it.day }.eachCount() }
+    val done = remember(tasks) { tasks.asSequence().filter { it.done }.groupingBy { it.day }.eachCount() }
+    val active = remember(views, done) {
+        (views.keys + done.keys).associateWith { d ->
+            ((views[d] ?: 0).coerceAtLeast(0).toLong() + (done[d] ?: 0)).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        }
     }
     var monthly by rememberSaveable { mutableStateOf(false) }
     var monthsAgo by rememberSaveable { mutableIntStateOf(0) }
     var metric by rememberSaveable { mutableIntStateOf(0) }
     var help by remember { mutableStateOf(false) }
     val currentMonth = YearMonth.from(today)
-    val month = if (monthly) currentMonth.minusMonths(monthsAgo.toLong()) else null
+    val earliestMonth = YearMonth.from(oldest)
+    val month = if (monthly) maxOf(currentMonth.minusMonths(monthsAgo.toLong()), earliestMonth) else null
     val data = when (metric) { 1 -> views; 2 -> done; else -> active }
     fun visible(d: LocalDate) = d >= oldest && d <= today && (month == null || YearMonth.from(d) == month)
     fun days(records: Map<LocalDate,Int>) = records.count { (d, n) -> visible(d) && n > 0 }

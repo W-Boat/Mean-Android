@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -815,23 +816,24 @@ fun QuickBubble(onWrite: () -> Unit, onCollect: () -> Unit, onAgent: () -> Unit,
                 val glass = DockFinish(p, w, h, bubble = true)
                 onDrawBehind {
                     scale(density,density, Offset.Zero) {
+                        drawPath(path, p.bg.copy(alpha = .94f))
                         glass.paint(this, path)
                     }
                 }
             }.padding(start=8.dp,end=8.dp,top=8.dp,bottom=19.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.fillMaxWidth().heightIn(min = 58.dp).gelPress().clip(tile)
                     .background(pane).border(1.dp, innerEdge, tile)) {
-                    Row(Modifier.fillMaxWidth().align(Alignment.Center).clearAndSetSemantics { }
+                    // Keep the cat decorative. The full-width text action above it owns taps and focus.
+                    SleepingCat(Modifier.align(Alignment.CenterEnd).padding(end = 35.dp)
+                        .size(83.dp, 47.dp).focusProperties { canFocus = false }.clearAndSetSemantics { })
+                    Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).align(Alignment.Center)
+                        .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onAgent)
                         .padding(start = 15.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("和 AI 对话", color = p.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f))
-                        SleepingCat(Modifier.size(83.dp, 47.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(89.dp))
                         MeanIcon("arrow", null, Modifier.size(17.dp), tint = p.muted)
                     }
-                    // The decorative cat has its own touch target elsewhere. Here the entire row enters chat.
-                    Box(Modifier.matchParentSize().semantics { contentDescription = "和 AI 对话" }
-                        .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onAgent))
                 }
                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                     listOf("收藏" to onCollect, "随手记" to onWrite).forEachIndexed { index, (label, action) ->
