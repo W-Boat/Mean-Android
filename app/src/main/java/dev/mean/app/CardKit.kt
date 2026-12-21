@@ -129,7 +129,7 @@ private data class BusyPeriod(val name: String, val from: Int, val to: Int) {
 }
 
 @Composable
-private fun ReadingPlanSample() {
+internal fun ReadingPlanSample() {
     val p = meanPalette()
     val busy = remember { listOf(BusyPeriod("读材料", 540, 585), BusyPeriod("讨论提纲", 645, 690)) }
     val lengths = listOf(15, 25, 45)
@@ -383,7 +383,7 @@ private val reviewQuestions = listOf(
 )
 
 @Composable
-private fun StudySample() {
+internal fun StudySample() {
     val p = meanPalette()
     var page by rememberSaveable { mutableIntStateOf(0) }
     // A non-negative entry is a checked answer. Unsubmitted picks remain editable per page.
@@ -490,7 +490,7 @@ private fun CorrectionSample() {
 }
 
 @Composable
-private fun SafeLayoutSample() {
+internal fun SafeLayoutSample() {
     val p = meanPalette()
     val original = "<h2>窗边的回声</h2>\n<p>她停了几秒，才说是厨房里掀锅盖的声音。</p>\n<blockquote>那一刻，窗外的雨刚好停了。</blockquote>"
     var draft by rememberSaveable { mutableStateOf(original) }

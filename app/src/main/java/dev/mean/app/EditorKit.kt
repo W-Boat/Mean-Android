@@ -12,6 +12,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.*
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
@@ -22,30 +23,62 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -58,6 +91,8 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 private fun letters(text: String): Int {
     var count = 0
@@ -391,7 +426,98 @@ private fun DraftTray(entries: List<PromptEntry>, canStore: Boolean, onStore: (B
 }
 
 private enum class PromptPane(val title: String) {
-    Closed(""), Commands("指令"), Files("文本附件"), Paste("粘贴预览"), Quotes("引用"), Phrase("离线试句"), Tray("草稿与待发")
+    Closed(""), Add("添加内容"), Mode("消息模式"), Effort("回答详略"), Search("本地查找"),
+    Commands("写作指令"), Files("文本附件"), Paste("粘贴预览"), Quotes("引用"), Phrase("离线试句"), Tray("草稿与待发")
+}
+
+private val penPaths = mapOf(
+    "picture" to "M4,5 H20 V19 H4 Z M4,15 L8,10 L13,16 L16,13 L20,17 M16,9 H16.2",
+    "focus" to "M4,9 V5 Q4,4 5,4 H9 M15,4 H19 Q20,4 20,5 V9 M4,15 V19 Q4,20 5,20 H9 M15,20 H19 Q20,20 20,19 V15 M8,12 H16",
+    "shrink" to "M9,4 V9 H4 M15,4 V9 H20 M9,20 V15 H4 M15,20 V15 H20",
+    "done" to "M16.5,5 A9,9 0,1 0,21 13 M8,11 L12,15 L21,5",
+    "copy" to "M9,9 H21 V21 H9 Z M5,15 H3 V3 H15 V5",
+    "quote" to "M10,6 Q4,7 4,14 V17 H10 V11 H5 M20,6 Q14,7 14,14 V17 H20 V11 H15",
+    "code" to "M7,7 L2,12 L7,17 M17,7 L22,12 L17,17 M14,4 L10,20",
+    "bold" to "M6,5 H13 A3.5,3.5 0,0 1,13 12 H8 M8,5 V19 M6,19 H14 A3.5,3.5 0,0 0,14 12 H13",
+    "italic" to "M11,5 H18 M6,19 H13 M14,5 L10,19",
+    "strike" to "M17,7 C16,3 6,3 7,7 Q7,10 11,11 M16,14 C20,19 9,22 6,17 M3,12 H21",
+    "up" to "M12,21 V3 M5,10 L12,3 L19,10",
+    "down" to "M5,9 L12,16 L19,9",
+    "outline" to "M4,6 H4.2 M9,6 H21 M4,12 H4.2 M9,12 H21 M4,18 H4.2 M9,18 H21"
+)
+
+@Composable
+private fun PenGlyph(name: String, tint: Color, edge: Dp = 20.dp) {
+    val data = penPaths[name]
+    if (data == null) {
+        MeanIcon(name, null, Modifier.size(edge), tint)
+    } else {
+        val shape = remember(data) { PathParser().parsePathString(data).toPath() }
+        Canvas(Modifier.size(edge)) {
+            scale(size.width / 24f, size.height / 24f, Offset.Zero) {
+                drawPath(shape, tint, style = Stroke(if (name == "bold") 2.75f else 1.65f,
+                    cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PenAction(name: String, label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
+                      enabled: Boolean = true, tint: Color = meanPalette().ink, width: Dp = 44.dp,
+                      edge: Dp = 20.dp, active: Boolean = false) {
+    Box(modifier.size(width, 44.dp).clip(RoundedCornerShape(24.dp))
+        .background(if (active) tint.copy(alpha = .08f) else Color.Transparent)
+        .then(if (enabled) Modifier.gelPress() else Modifier).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        PenGlyph(name, if (enabled) tint else tint.copy(alpha = .32f), edge)
+    }
+}
+
+@Composable
+private fun PromptLevel(level: Int, enabled: Boolean, onClick: () -> Unit) {
+    val p = meanPalette()
+    val strength by animateFloatAsState((level + 1).toFloat(), tween(if (motionEnabled()) 195 else 0), label = "answer-detail")
+    val label = listOf("低", "中", "高")[level]
+    Row(Modifier.size(48.dp, 44.dp).clip(RoundedCornerShape(22.dp)).gelPress().clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        .semantics { contentDescription = "回答详略，$label" }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.size(16.dp)) {
+            for (i in 0..2) {
+                val x = (2 + 5 * i).dp.toPx()
+                val y = (13 - 5 * i).dp.toPx()
+                drawLine(p.ink.copy(alpha = .14f + .86f * (strength - i).coerceIn(0f, 1f)), Offset(x, 14.dp.toPx()),
+                    Offset(x, y), 3.dp.toPx(), StrokeCap.Round)
+            }
+        }
+        Spacer(Modifier.width(3.dp)); Text(label, color = p.muted, fontSize = 13.sp, maxLines = 1)
+    }
+}
+
+@Composable
+private fun PromptLookup(current: String, entries: List<PromptEntry>, select: (TextRange) -> Unit, take: (String) -> Unit) {
+    var needle by rememberSaveable { mutableStateOf("") }
+    val p = meanPalette()
+    SearchBox(needle, { needle = it }, "查找当前文字和草稿")
+    val key = needle.trim()
+    if (key.isNotEmpty()) {
+        val matches = remember(current, key) { Regex(Regex.escape(key), RegexOption.IGNORE_CASE).findAll(current).take(12).map { it.range }.toList() }
+        val pending = entries.filter { it.value.text.contains(key, ignoreCase = true) }
+        if (matches.isEmpty() && pending.isEmpty()) Text("没有找到相关文字", color = p.muted, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
+        matches.forEach { range ->
+            val before = current.substring((range.first - 8).coerceAtLeast(0), range.first)
+            val after = current.substring(range.last + 1, (range.last + 24).coerceAtMost(current.length))
+            Text(buildAnnotatedString {
+                append(before); withStyle(SpanStyle(background = p.sun.copy(alpha = .15f))) { append(current.substring(range)) }; append(after)
+            }, color = p.ink, fontFamily = song(), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().gelPress().clickable { select(TextRange(range.first, range.last + 1)) }.padding(12.dp))
+        }
+        pending.forEach { item ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(item.value.text, color = p.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                InkLabel("引用", { take(item.value.text) })
+            }
+        }
+    }
 }
 
 /** 081 / 082. Compact and full-window editing share one TextFieldValue and the same explicit send callback. */
@@ -403,6 +529,11 @@ fun PromptComposer(text: String, onText: (String) -> Unit, onSend: () -> Unit, m
     var full by rememberSaveable { mutableStateOf(false) }
     var pane by remember { mutableStateOf(PromptPane.Closed) }
     var paste by remember { mutableStateOf("") }
+    var mode by rememberSaveable { mutableIntStateOf(0) }
+    var level by rememberSaveable { mutableIntStateOf(1) }
+    val modes = listOf("自动", "写作", "整理")
+    val modeHints = listOf("问问 Mean", "想写点什么？", "放入需要整理的材料…")
+    val instructions = listOf("请简要回答。", "请说明重点，并举一个例子。", "请展开说明，分步骤列出依据和建议。")
     val entries = remember { mutableStateListOf<PromptEntry>() }
     val focus = remember { FocusRequester() }
     var request by remember { mutableIntStateOf(0) }
@@ -415,6 +546,14 @@ fun PromptComposer(text: String, onText: (String) -> Unit, onSend: () -> Unit, m
         if (changed) onText(next.text)
     }
     fun closePane() { pane = PromptPane.Closed; paste = "" }
+    fun collapse() {
+        when (pane) {
+            PromptPane.Files, PromptPane.Paste, PromptPane.Quotes, PromptPane.Phrase, PromptPane.Tray, PromptPane.Commands -> {
+                paste = ""; pane = PromptPane.Add
+            }
+            else -> closePane()
+        }
+    }
     fun panel(next: PromptPane) {
         if (entry.composition != null) return
         if (pane == next) { closePane(); return }
@@ -435,26 +574,62 @@ fun PromptComposer(text: String, onText: (String) -> Unit, onSend: () -> Unit, m
         onSend()
     }
     LaunchedEffect(text) { if (text != entry.text) entry = atEnd(text) }
-    BackHandler(enabled = !full && pane != PromptPane.Closed) { closePane() }
+    BackHandler(enabled = !full && pane != PromptPane.Closed) { collapse() }
     val input: @Composable (Modifier) -> Unit = { inputModifier ->
         GrowingInput(entry, { next ->
             update(next)
             if (next.composition == null && next.text == "/") pane = PromptPane.Commands
-        }, "想聊点什么？", inputModifier.focusRequester(focus).onPreviewKeyEvent { e ->
+        }, modeHints[mode], inputModifier.focusRequester(focus).onPreviewKeyEvent { e ->
             if (e.type == KeyEventType.KeyDown && e.key == Key.Enter && (e.isCtrlPressed || e.isMetaPressed) && sendable) {
                 send(); true
             } else false
-        }, if (full) Int.MAX_VALUE else 5)
+        }, if (full) Int.MAX_VALUE else if (pane != PromptPane.Closed) 2 else 5)
         LaunchedEffect(request, full) { if (request > 0 || full) focus.requestFocus() }
     }
     val tools: @Composable () -> Unit = {
         if (pane != PromptPane.Closed) {
-            Column(Modifier.fillMaxWidth().heightIn(max = if (full) 265.dp else 208.dp).verticalScroll(rememberScrollState()).padding(horizontal = 10.dp)) {
+            Column(Modifier.fillMaxWidth().heightIn(max = if (full) 236.dp else 172.dp).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (pane in listOf(PromptPane.Files, PromptPane.Paste, PromptPane.Quotes, PromptPane.Phrase, PromptPane.Tray, PromptPane.Commands)) {
+                        PenAction("prev", "回到添加内容", { collapse() }, width = 32.dp, edge = 17.dp)
+                    }
                     Text(pane.title, color = p.ink, fontSize = 19.sp, fontFamily = song(), modifier = Modifier.weight(1f))
-                    IconAction("close", "收起${pane.title}", { closePane() })
+                    PenAction("close", "收起${pane.title}", { closePane() }, tint = p.muted, edge = 17.dp)
                 }
                 when (pane) {
+                    PromptPane.Add -> {
+                        val actions = listOf(PromptPane.Files, PromptPane.Paste, PromptPane.Quotes, PromptPane.Commands, PromptPane.Phrase, PromptPane.Tray)
+                        val names = listOf("附件", "粘贴", "引用", "指令", "试句", if (entries.isEmpty()) "草稿" else "草稿 ${entries.size}")
+                        val icons = listOf("folder", "copy", "quote", "pen", "book", "outline")
+                        repeat(2) { r ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                repeat(3) { c ->
+                                    val i = r * 3 + c
+                                    Row(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(16.dp)).gelPress()
+                                        .clickable(enabled = canEdit, role = Role.Button) { panel(actions[i]) }, verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center) {
+                                        PenGlyph(icons[i], p.muted, 17.dp); Spacer(Modifier.width(5.dp))
+                                        Text(names[i], fontSize = 14.sp, color = p.ink, maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    PromptPane.Mode -> {
+                        Segment(modes, mode, { mode = it }, Modifier.fillMaxWidth())
+                        val suggestions = listOf(listOf("提炼要点", "列出下一步"), listOf("润色这段话", "按原文风格续写"), listOf("整理为提纲", "按主题归类"))
+                        InkStrip { suggestions[mode].forEach { hint -> InkLabel(hint, { insert("$hint：\n") }) } }
+                    }
+                    PromptPane.Effort -> {
+                        Segment(listOf("简短", "适中", "详细"), level, { level = it }, Modifier.fillMaxWidth())
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(instructions[level], color = p.muted, fontSize = 13.sp, modifier = Modifier.weight(1f).padding(end = 5.dp))
+                            InkLabel("插入要求", { insert(instructions[level]) }, canEdit)
+                        }
+                    }
+                    PromptPane.Search -> PromptLookup(entry.text, entries, { range ->
+                        if (entry.composition == null) { update(entry.copy(selection = range)); closePane(); request++ }
+                    }, { insert(it.lines().joinToString("\n") { line -> "> $line" }) })
                     PromptPane.Commands -> PromptCommands({ command ->
                         if (entry.text == "/") { update(atEnd(command + "\n")); closePane(); request++ }
                         else insert(command + "\n")
@@ -486,21 +661,34 @@ fun PromptComposer(text: String, onText: (String) -> Unit, onSend: () -> Unit, m
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            InkStrip(Modifier.weight(1f)) {
-                if (!full) IconAction("expand", "全屏输入", { expand(true) })
-                InkLabel("/ 指令", { panel(PromptPane.Commands) }, canEdit, pane == PromptPane.Commands)
-                InkLabel(if (entries.isEmpty()) "草稿" else "草稿 ${entries.size}", { panel(PromptPane.Tray) }, canEdit, pane == PromptPane.Tray)
-                InkLabel("附件", { panel(PromptPane.Files) }, canEdit, pane == PromptPane.Files)
-                InkLabel("粘贴", { panel(PromptPane.Paste) }, canEdit, pane == PromptPane.Paste)
-                InkLabel("引用", { panel(PromptPane.Quotes) }, canEdit, pane == PromptPane.Quotes)
-                InkLabel("试句", { panel(PromptPane.Phrase) }, canEdit, pane == PromptPane.Phrase)
+        Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box {
+                PenAction(if (pane == PromptPane.Add) "close" else "plus", "添加内容", { panel(PromptPane.Add) },
+                    enabled = canEdit, width = 42.dp, edge = 21.dp, active = pane == PromptPane.Add)
+                if (entries.isNotEmpty()) Box(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 4.dp).size(6.dp)
+                    .background(p.sun, RoundedCornerShape(3.dp)))
             }
-            MeanButton("发送", { send() }, enabled = sendable)
+            Row(Modifier.height(34.dp).width(66.dp).clip(RoundedCornerShape(20.dp)).background(p.ink.copy(alpha = .055f))
+                .gelPress().clickable(enabled = canEdit, role = Role.Button) { panel(PromptPane.Mode) },
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                Text(modes[mode], fontWeight = FontWeight.Medium, fontSize = 13.sp, color = p.ink, maxLines = 1)
+                Spacer(Modifier.width(6.dp)); Box(Modifier.rotate(if (pane == PromptPane.Mode) 180f else 0f)) { PenGlyph("down", p.muted, 13.dp) }
+            }
+            PenAction("search", "本地查找", { panel(PromptPane.Search) }, enabled = canEdit, width = 40.dp, tint = p.muted, edge = 18.dp, active = pane == PromptPane.Search)
+            Spacer(Modifier.weight(1f))
+            PromptLevel(level, canEdit, { panel(PromptPane.Effort) })
+            if (!full) PenAction("expand", "全屏输入", { expand(true) }, enabled = canEdit, tint = p.muted, width = 38.dp, edge = 18.dp)
+            val buttonFill = if (sendable) p.ink else p.ink.copy(alpha = .085f)
+            Box(Modifier.size(40.dp, 44.dp).clip(RoundedCornerShape(22.dp)).gelPress()
+                .semantics { contentDescription = "发送" }.clickable(enabled = sendable, role = Role.Button) { send() }, contentAlignment = Alignment.Center) {
+                Box(Modifier.size(38.dp).background(buttonFill, RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
+                    PenGlyph("up", if (sendable) p.milk else p.muted, 21.dp)
+                }
+            }
         }
     }
     if (full) {
-        Dialog(onDismissRequest = { if (pane != PromptPane.Closed) closePane() else expand(false) },
+        Dialog(onDismissRequest = { if (pane != PromptPane.Closed) collapse() else expand(false) },
             properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
             Column(Modifier.fillMaxSize().background(p.bg).imePadding().padding(horizontal = 18.dp, vertical = 10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -513,9 +701,11 @@ fun PromptComposer(text: String, onText: (String) -> Unit, onSend: () -> Unit, m
             }
         }
     } else {
-        Glass(modifier.fillMaxWidth()) {
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 7.dp)) {
-                input(Modifier.fillMaxWidth())
+        val rim = RoundedCornerShape(25.dp)
+        Glass(modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = if (p.dark) .08f else .68f), rim), radius = 25.dp) {
+            Column(Modifier.then(if (motionEnabled()) Modifier.animateContentSize(tween(180)) else Modifier)
+                .padding(start = 9.dp, end = 10.dp, top = 7.dp, bottom = 7.dp)) {
+                input(Modifier.fillMaxWidth().padding(horizontal = 9.dp))
                 if (count >= 100) Text("$count 字", color = p.muted, fontSize = 12.sp, modifier = Modifier.align(Alignment.End))
                 tools()
             }
@@ -919,11 +1109,173 @@ fun EditorSamples() {
     }
 }
 
+private fun Modifier.writerPaper(paper: Color, dark: Boolean) = background(paper).drawWithCache {
+    val radius = size.width.coerceIn(290.dp.toPx(), 570.dp.toPx()) * .84f
+    val warm = Brush.radialGradient(listOf(Color(0xFFF4B574).copy(alpha = if (dark) .11f else .18f), Color.Transparent),
+        Offset(0f, -42.dp.toPx()), radius)
+    val cool = Brush.radialGradient(listOf(Color(0xFF92D5C6).copy(alpha = if (dark) .10f else .21f), Color.Transparent),
+        Offset(size.width, -34.dp.toPx()), radius)
+    onDrawBehind { drawRect(warm); drawRect(cool) }
+}
+
+private val writerDates = DateTimeFormatter.ofPattern("yyyy 年 M 月 d 日")
+
+@Composable
+private fun ManuscriptMeta(value: TextFieldValue, count: Int, saved: Boolean, blank: Boolean, openHistory: () -> Unit) {
+    val p = meanPalette()
+    val date = remember { LocalDate.now().format(writerDates) }
+    val countLabel = if (value.selection.collapsed) "$count 字" else "选中 ${letters(value.text.substring(value.selection.min, value.selection.max))} 字"
+    val tone = if (p.dark) p.muted else Color(0xFF696E76)
+    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("$date  ·  $countLabel", color = tone, fontSize = 12.sp, lineHeight = 18.sp, maxLines = 2,
+            modifier = Modifier.weight(1f).padding(end = 4.dp))
+        Row(Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(18.dp)).gelPress().clickable(role = Role.Button,
+            onClickLabel = "编辑记录", onClick = openHistory).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            PenGlyph(if (saved) "done" else "more", if (saved) tone else p.sun, 16.dp)
+            Text(when { !saved -> "尚未保存"; blank -> "本机草稿"; else -> "已存本机" }, color = tone, fontSize = 12.sp)
+        }
+    }
+}
+
+/** The popup uses measured caret positions in its scroll viewport, not character estimates. */
+@Composable
+private fun ManuscriptSelection(value: TextFieldValue, layout: TextLayoutResult, origin: Offset,
+                                onEdit: (TextFieldValue) -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    val p = meanPalette()
+    if (layout.layoutInput.text.text != value.text || value.selection.collapsed) return
+    val first = layout.getCursorRect(value.selection.min)
+    val last = layout.getCursorRect(value.selection.max)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val top = origin.y + first.top
+        val bottom = origin.y + last.bottom
+        if (bottom < 0 || top > constraints.maxHeight) return@BoxWithConstraints
+        val width = minOf(264.dp, maxWidth - 12.dp)
+        val density = LocalDensity.current
+        val bar = with(density) { width.toPx() }
+        val h = with(density) { 52.dp.toPx() }
+        val gap = with(density) { 9.dp.toPx() }
+        val anchor = origin.x + if (first.top == last.top) (first.left + last.left) / 2f else first.left
+        val x = (anchor - bar / 2f).coerceIn(gap, (constraints.maxWidth - bar - gap).coerceAtLeast(gap))
+        val y = (if (top >= h + gap) top - h - gap else bottom + gap).coerceIn(0f, (constraints.maxHeight - h).coerceAtLeast(0f))
+        val shape = RoundedCornerShape(26.dp)
+        Glass(Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) }.width(width)
+            .background(p.paper.copy(alpha = .94f), shape), 26.dp) {
+            Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                val edge = (width - 12.dp) / 6
+                PenAction("bold", "粗体", { onEdit(value.splice("**", "**")) }, width = edge)
+                PenAction("italic", "斜体", { onEdit(value.splice("*", "*")) }, width = edge)
+                PenAction("strike", "删除线", { onEdit(value.splice("~~", "~~")) }, width = edge)
+                PenAction("quote", "引用", { onEdit(value.prefix("> ")) }, width = edge)
+                PenAction("code", "行内代码", { onEdit(value.splice("`", "`")) }, width = edge)
+                PenAction("copy", "复制选区", { clipboard.setText(AnnotatedString(value.text.substring(value.selection.min, value.selection.max))) }, width = edge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ManuscriptKeys(value: TextFieldValue, canUndo: Boolean, canRedo: Boolean, enabled: Boolean,
+                           undo: () -> Unit, redo: () -> Unit, open: (String) -> Unit, edit: (TextFieldValue) -> Unit) {
+    val p = meanPalette()
+    val marks = remember { listOf("，", "。", "「」", "；", "？", "！", "、", "：", "《》", "（）", "“”", "‘’", "——", "……", "·", "【】", "『』") }
+    val shell = RoundedCornerShape(28.dp)
+    Glass(Modifier.widthIn(max = 690.dp).fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)
+        .shadow(9.dp, shell, false, Color.Black.copy(alpha = .05f), Color.Black.copy(alpha = .08f))
+        .background(p.paper.copy(alpha = .55f), shell), radius = 28.dp) {
+        Row(Modifier.fillMaxWidth().height(53.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            PenAction("picture", "插入图片链接", { open("picture") }, enabled = enabled, width = 42.dp, edge = 19.dp)
+            PenAction("undo", "撤销", undo, enabled = enabled && canUndo, width = 42.dp, edge = 19.dp)
+            Box(Modifier.width(1.dp).height(39.dp).background(p.hair))
+            InkStrip(Modifier.weight(1f)) {
+                marks.forEach { mark ->
+                    Box(Modifier.size(39.dp, 44.dp).clip(RoundedCornerShape(20.dp)).gelPress()
+                        .clickable(enabled = enabled, role = Role.Button) {
+                            edit(if (mark.length == 2 && mark[0] != mark[1]) value.splice(mark.take(1), mark.takeLast(1)) else value.splice(mark))
+                        }, contentAlignment = Alignment.Center) {
+                        Text(mark, fontSize = 16.sp, fontFamily = song(), color = p.ink, maxLines = 1)
+                    }
+                }
+            }
+            PenAction("redo", "重做", redo, enabled = enabled && canRedo, width = 42.dp, edge = 19.dp)
+            PenAction("more", "更多工具", { open("marks") }, enabled = enabled, width = 42.dp, edge = 19.dp)
+        }
+    }
+}
+
+private val inlineMarkup = Regex("""(\*\*|~~|`|\*)(.+?)\1|(!?)\[([^\]]+)]\(([^)]+)\)""")
+
+/** Only style local text. Never load remote media or execute markup in a manuscript. */
+private fun renderedDraft(text: String, ink: Color, muted: Color, accent: Color, base: Int) = buildAnnotatedString {
+    var fenced = false
+    text.lineSequence().forEachIndexed { index, line ->
+        if (line.startsWith("```")) { fenced = !fenced; return@forEachIndexed }
+        if (index != 0) append('\n')
+        if (fenced) {
+            withStyle(SpanStyle(fontFamily = FontFamily.Monospace, fontSize = (base * .86f).sp)) { append(line) }
+            return@forEachIndexed
+        }
+        val level = line.takeWhile { it == '#' }.length.takeIf { it in 1..6 && line.getOrNull(it) == ' ' } ?: 0
+        val quote = line.startsWith("> ")
+        val content = when {
+            level > 0 -> line.drop(level + 1)
+            quote -> "│  " + line.drop(2)
+            line.startsWith("- ") -> "•  " + line.drop(2)
+            else -> line
+        }
+        withStyle(SpanStyle(color = if (quote) muted else ink,
+            fontSize = (base * when (level) { 1 -> 1.46f; 2 -> 1.27f; 3 -> 1.14f; else -> 1f }).sp,
+            fontWeight = if (level > 0) FontWeight.Bold else FontWeight.Normal)) {
+            var cursor = 0
+            for (match in inlineMarkup.findAll(content)) {
+                append(content.substring(cursor, match.range.first))
+                val groups = match.groupValues
+                val style = when (groups[1]) {
+                    "**" -> SpanStyle(fontWeight = FontWeight.Bold)
+                    "*" -> SpanStyle(fontStyle = FontStyle.Italic)
+                    "~~" -> SpanStyle(textDecoration = TextDecoration.LineThrough)
+                    "`" -> SpanStyle(fontFamily = FontFamily.Monospace, background = muted.copy(alpha = .10f))
+                    else -> SpanStyle(color = accent, textDecoration = TextDecoration.Underline)
+                }
+                withStyle(style) { append(if (groups[1].isNotEmpty()) groups[2] else if (groups[3] == "!") "［${groups[4]}］" else groups[4]) }
+                cursor = match.range.last + 1
+            }
+            append(content.substring(cursor))
+        }
+    }
+}
+
+@Composable
+private fun WriterOptions(size: Int, changeSize: (Int) -> Unit, face: Int, changeFace: (Int) -> Unit,
+                          spacing: Int, changeSpacing: (Int) -> Unit, tint: Int, changeTint: (Int) -> Unit,
+                          breathing: Boolean, changeBreathing: (Boolean) -> Unit, style: TextStyle, paper: Color, sample: String) {
+    val p = meanPalette()
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(sample.take(100).replace("\n\n", "\n").ifBlank { "这个给月亮。\n她又把小的那个擦大了一点。" },
+            style = style, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth().background(paper, RoundedCornerShape(16.dp)).padding(14.dp))
+        Segment(listOf("宋体", "系统黑体"), face, changeFace, Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("字号", color = p.ink, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            PenAction("minus", "缩小字号", { changeSize(size - 1) }, enabled = size > 14)
+            Text(size.toString(), fontSize = 20.sp, fontFamily = mathFont(), color = p.ink)
+            PenAction("plus", "放大字号", { changeSize(size + 1) }, enabled = size < 32)
+        }
+        Text("行距", color = p.muted, fontSize = 13.sp)
+        Segment(listOf("紧凑", "舒展", "宽松"), spacing, changeSpacing, Modifier.fillMaxWidth())
+        Text("纸面", color = p.muted, fontSize = 13.sp)
+        Segment(listOf("原色", "暖纸", "青灰"), tint, changeTint, Modifier.fillMaxWidth())
+        MeanToggle(breathing, "呼吸光标", changeBreathing)
+    }
+}
+
 /** 053. The screen owner supplies the manuscript identity with key(note.id). */
 @Composable
 fun WritingPad(title: String, body: String, onTitle: (String) -> Unit, onBody: (String) -> Unit,
                fontSize: Int, saved: Boolean, onStar: () -> Unit, starred: Boolean,
-               onExport: () -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
+               onExport: () -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier,
+               onLibrary: (() -> Unit)? = null) {
     val p = meanPalette()
     var heading by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(atEnd(title)) }
     var draft by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(atEnd(body)) }

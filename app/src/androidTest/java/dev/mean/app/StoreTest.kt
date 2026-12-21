@@ -76,6 +76,32 @@ class StoreTest {
     }
 
     @Test
+    fun exampleBookmarksAreReversibleAndCopiesRemainIndependent() {
+        val store = settled(main { open() })
+        val sample = sampleNotes.first()
+        val copy = main {
+            assertTrue(store.notes.isEmpty())
+            store.star(sample.id)
+            assertTrue(store.notes.single().starred)
+            store.create(sample.title, sample.body)
+        }
+        settled(store)
+        val reopened = settled(main { recreate() })
+        main {
+            assertEquals(sample.body, reopened.notes.single { it.id == sample.id }.body)
+            reopened.update(copy, "我的副本", "第一稿")
+            reopened.star(sample.id)
+        }
+        settled(reopened)
+        val result = settled(main { recreate() })
+        main {
+            assertEquals(copy, result.notes.single().id)
+            assertEquals("第一稿", result.notes.single().body)
+            assertFalse(sample.starred)
+        }
+    }
+
+    @Test
     fun emptyStartImmediateEditsAndPersistentOrdering() {
         val store = settled(main { open() })
         val ids = main {

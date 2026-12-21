@@ -60,8 +60,10 @@ private val Stix = FontFamily(Font(R.font.stix_math))
 }
 
 fun Modifier.paperLight(p: MeanPalette):Modifier = background(p.bg).drawWithCache {
-    val left=Brush.radialGradient(listOf(p.sun.copy(alpha=if(p.dark).14f else .10f),Color.Transparent),Offset(size.width*.06f,0f),size.width.coerceIn(260.dp.toPx(),600.dp.toPx())*.93f)
-    val right=Brush.radialGradient(listOf(p.green.copy(alpha=if(p.dark).12f else .13f),Color.Transparent),Offset(size.width*.97f,0f),size.width.coerceIn(320.dp.toPx(),650.dp.toPx())*.83f)
+    val warm=if(p.dark)Color(0xffaf7441).copy(.13f) else Color(0xffffce91).copy(.30f)
+    val cool=if(p.dark)Color(0xff4e907f).copy(.14f) else Color(0xff8cd2c6).copy(.28f)
+    val left=Brush.radialGradient(listOf(warm,warm.copy(alpha=0f)),Offset(size.width*.04f,20.dp.toPx()),size.width.coerceIn(350.dp.toPx(),600.dp.toPx())*.91f)
+    val right=Brush.radialGradient(listOf(cool,cool.copy(alpha=0f)),Offset(size.width,36.dp.toPx()),size.width.coerceIn(350.dp.toPx(),650.dp.toPx())*.78f)
     onDrawBehind {drawRect(left);drawRect(right)}
 }
 
@@ -89,7 +91,8 @@ fun Modifier.gelPress():Modifier=composed {
     val p=meanPalette();val shape=RoundedCornerShape(radius);val motion=motionEnabled()
     var contact by remember{mutableStateOf(Offset.Zero)};var down by remember{mutableStateOf(false)}
     val amount=animateFloatAsState(if(down)1f else 0f,if(!motion)snap() else spring(if(down).92f else .62f,if(down)1450f else 320f),label="pressure")
-    val fill=Brush.linearGradient(listOf(p.paper.copy(alpha=.86f),p.paper.copy(alpha=.55f),p.paper.copy(alpha=.7f)))
+    val fill=Brush.linearGradient(if(p.dark)listOf(Color(0xff40413b).copy(.90f),p.paper.copy(.67f),p.bg.copy(.49f))
+        else listOf(Color.White.copy(.56f),p.paper.copy(.24f),Color.White.copy(.41f)))
     val rim=Brush.linearGradient(listOf(Color.White.copy(alpha=if(p.dark).22f else .97f),p.hair.copy(alpha=.06f),Color.White.copy(alpha=if(p.dark).08f else .62f)))
     Column(modifier.shadow(9.dp,shape,false,Color.Black.copy(alpha=.09f),Color(0x242f2216)).clip(shape).background(fill).border(1.dp,rim,shape)
         .pointerInput(motion){if(motion)awaitEachGesture {
@@ -114,6 +117,8 @@ fun Modifier.gelPress():Modifier=composed {
         "check"->"M4,12 L9,17 L20,6";"prev"->"M15,5 L8,12 L15,19";"next"->"M9,5 L16,12 L9,19"
         "pen"->"M4,15 L16,3 Q18,1 21,4 Q23,6 21,8 L9,20 L3,21 Z M14,5 L19,10"
         "search"->"M17,10 A7,7 0,1 1,3 10 A7,7 0,1 1,17 10 Z M15,15 L21,21"
+        "flask"->"M8,3 H16 M10,3 V9 L4,18 Q2,21 6,21 H18 Q22,21 20,18 L14,9 V3 M7,14 Q10,12 12,14 Q14,16 17,14"
+        "lines"->"M3,5 H21 M3,12 H14 M3,19 H19"
         "back"->"M21,12 H3 M10,5 L3,12 L10,19";"arrow"->"M3,12 H21 M14,5 L21,12 L14,19"
         "settings"->"M3,6 H21 M3,12 H21 M3,18 H21 M8,4 V8 M16,10 V14 M10,16 V20"
         "download"->"M12,3 V16 M7,11 L12,16 L17,11 M3,16 V21 H21 V16"

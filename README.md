@@ -32,6 +32,8 @@ Mean 是一个可以离线使用的中文日程、阅读和写作客户端。界
 
 ## 字体与数据边界
 
-中文标题和正文采用 [思源宋体简中](SourceHan-OFL.txt)，数字采用 [STIX Two Math](STIX-OFL.txt)。如有自行授权的字体，可在个人分支更改 `Design.kt` 的 `Han` 字体定义，不要将受限字体提交到公开仓库。背景采用暖纸与薄荷色调，玻璃由半透明分层、高光边缘和阴影合成，未使用跨窗口实时背景模糊。
+中文标题和正文采用 [思源宋体简中](SourceHan-OFL.txt)，数字采用 [STIX Two Math](STIX-OFL.txt)。暖纸与薄荷色调叠在背景上。Android 12 及以上支持硬件加速时，底栏复用页面绘制内容，只模糊胶囊和加号下方的区域。较早系统使用半透明衬底。
+
+收藏展示八篇可离线阅读的内置示例，筛选中可只看个人文稿。示例收藏状态保存在本机，编辑时创建独立副本。《暮色落在水上》使用原生矢量插画。其余封面来自 Unsplash，按 [Unsplash License](https://unsplash.com/license) 使用，来源为[湖畔](https://images.unsplash.com/photo-1470770841072-f978cf4d019e)、[丘陵](https://images.unsplash.com/photo-1470252649378-9c29740c9fa8)、[公路](https://images.unsplash.com/photo-1500530855697-b586d89ba3ee)、[海浪](https://images.unsplash.com/photo-1518837695005-2083093ee35b)和[山谷](https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1)。
 
 本客户端不申请互联网、全盘文件读取、麦克风或日历权限。资料仅保存在应用私有空间，导出与选取文件由系统选择器处理。Web 端数据不会自动迁入。

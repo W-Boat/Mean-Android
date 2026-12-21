@@ -22,6 +22,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -127,25 +128,29 @@ fun InkOrb(output: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Mo
         horizontalArrangement = Arrangement.Center
     ) {
         OrbSide("输入", !output) { if (output) onChange(false) }
-        Box(Modifier.weight(1f, fill = false).widthIn(max = 224.dp).aspectRatio(1.32f), contentAlignment = Alignment.Center) {
+        Box(Modifier.weight(1f, fill = false).widthIn(max = 182.dp).aspectRatio(1.18f), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 if (size.minDimension <= 0f) return@Canvas
-                rotate(-13f) {
-                    val w = size.width * .486f
-                    val h = size.height * .15f
-                    drawOval(p.muted.copy(alpha = .55f), center - Offset(w, h), Size(2 * w, 2 * h),
-                        style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(1.5.dp.toPx(), 4.dp.toPx()))))
-                    drawCircle(p.sun, 2.8.dp.toPx(), center - Offset(w, 0f))
-                    drawCircle(p.green, 2.8.dp.toPx(), center + Offset(w, 0f))
+                rotate(-12f) {
+                    val w = size.width * .54f
+                    val h = size.height * .146f
+                    drawOval(p.ink.copy(alpha = .34f), center - Offset(w, h), Size(2 * w, 2 * h),
+                        style = Stroke(.95.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(.35.dp.toPx(), 3.6.dp.toPx()))))
+                    drawCircle(p.sun, 2.1.dp.toPx(), center - Offset(w, 0f))
+                    drawCircle(p.green, 2.1.dp.toPx(), center + Offset(w, 0f))
                 }
-                val base = Offset(center.x, size.height * .921f)
-                val r = size.width * .29f
-                scale(1f, .19f, base) {
-                    drawCircle(Brush.radialGradient(listOf(Color.Black.copy(alpha = .27f), Color.Transparent), base, r), r, base)
+                val base = Offset(center.x, size.height * .913f)
+                val r = size.width * .313f
+                val shade = if (p.dark) Color.Black else Color(0xff302820)
+                drawCircle(Brush.radialGradient(0f to shade.copy(.13f), .69f to shade.copy(.08f), 1f to Color.Transparent,
+                    center = center + Offset(3.dp.toPx(), 7.dp.toPx()), radius = r * 1.39f), r * 1.4f, center + Offset(3.dp.toPx(), 7.dp.toPx()))
+                scale(1f, .28f, base) {
+                    drawCircle(Brush.radialGradient(0f to shade.copy(.29f), .36f to shade.copy(.17f), .76f to shade.copy(.04f),
+                        1f to Color.Transparent, center = base, radius = r), r, base)
                 }
             }
             Canvas(
-                Modifier.fillMaxHeight(.81f).aspectRatio(1f).clip(CircleShape)
+                Modifier.fillMaxHeight(.815f).aspectRatio(1f)
                     .semantics { contentDescription = "旋转黑白球"; stateDescription = if (output) "输出" else "输入" }
                     .pointerInput(Unit) {
                         var start = 0f
@@ -182,21 +187,23 @@ fun InkOrb(output: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Mo
 @Composable
 private fun OrbSide(label: String, active: Boolean, action: () -> Unit) {
     val p = meanPalette()
-    Column(Modifier.widthIn(min = 54.dp).clip(RoundedCornerShape(22.dp)).gelPress()
+    Column(Modifier.widthIn(min = 52.dp).clip(RoundedCornerShape(22.dp)).gelPress()
         .selectable(active, role = Role.RadioButton, onClick = action).padding(horizontal = 5.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, fontSize = 18.sp, fontFamily = song(), color = if (active) p.ink else p.muted)
-        Spacer(Modifier.padding(top = 5.dp).size(5.dp).background(if (active) p.sun else Color.Transparent, CircleShape))
+        Spacer(Modifier.height(8.dp))
+        Text(label, fontSize = 18.sp, letterSpacing = 1.sp, fontFamily = song(), color = if (active) p.ink else p.muted)
+        Spacer(Modifier.padding(top = 5.dp).size(4.5.dp).background(if (active) p.sun else Color.Transparent, CircleShape))
     }
 }
 
 private fun DrawScope.drawInkSphere(turns: Float) {
     val r = size.minDimension * .492f
     if (r <= 0f) return
-    val light = center - Offset(.38f * r, .67f * r)
-    drawCircle(Brush.radialGradient(listOf(Color(0xff626467), Color(0xff202224), Color(0xff0b0b0d)), light, 1.62f * r), r)
+    val light = center - Offset(.43f * r, .68f * r)
+    drawCircle(Brush.radialGradient(0f to Color(0xff46474a), .53f to Color(0xff292a2c), .90f to Color(0xff111215),
+        1f to Color(0xff0b0b0d), center = light, radius = 1.62f * r), r - .35f)
     // The terminator is a projected great semicircle. Only this mask rotates.
-    val phase = turns * PI + 1.10
+    val phase = turns * PI + 1.08
     val edge = if (sin(phase) >= 0) -r else r
     val seam = -edge * cos(phase).toFloat()
     val k = .55228475f
@@ -210,24 +217,24 @@ private fun DrawScope.drawInkSphere(turns: Float) {
         cubicTo(x + edge, y - k * r, x + k * edge, y - r, x, y - r)
         close()
     }
-    rotate(-21f) {
-        clipPath(mask) {
-            rotate(21f) {
-                drawCircle(Brush.radialGradient(listOf(Color.White, Color(0xfffbfaf3), Color(0xffb1aea9)), light, r * 1.67f), r)
-            }
-        }
+    // Fill the path directly for an antialiased silhouette, instead of clipping a second disk.
+    rotate(-19f) {
+        val focal = center - Offset(.185f * r, .79f * r)
+        drawPath(mask, Brush.radialGradient(0f to Color.White, .2f to Color(0xfffffef9), .49f to Color(0xfff3f1ea),
+            .78f to Color(0xffd2d0c9), 1f to Color(0xffaca9a4), center = focal, radius = r * 1.85f))
     }
-    drawCircle(Brush.radialGradient(0f to Color.Transparent, .79f to Color.Transparent,
-        .965f to Color.White.copy(alpha = .08f), 1f to Color.White.copy(alpha = .45f), center = center, radius = r), r)
+    drawCircle(Brush.radialGradient(0f to Color.Transparent, .73f to Color.Transparent,
+        .92f to Color.White.copy(alpha = .048f), .98f to Color.White.copy(alpha = .17f),
+        1f to Color.White.copy(alpha = .36f), center = center, radius = r), r)
     val glint = center - Offset(.35f * r, .63f * r)
     rotate(-33f, glint) {
         scale(1f, .30f, glint) {
             drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = .65f), Color.Transparent), glint, .39f * r), .39f * r, glint)
         }
     }
-    val reflection = center + Offset(r * .13f, r * .75f)
-    scale(1f, .19f, reflection) {
-        drawCircle(Brush.radialGradient(listOf(Color(0x45fff3dd), Color.Transparent), reflection, r * .54f), r * .54f, reflection)
+    val reflection = center + Offset(r * .11f, r * .75f)
+    scale(1f, .21f, reflection) {
+        drawCircle(Brush.radialGradient(listOf(Color(0x42fff6e8), Color.Transparent), reflection, r * .68f), r * .68f, reflection)
     }
 }
 
@@ -336,8 +343,8 @@ fun HeatCalendar(counts: Map<LocalDate, Int>, onPick: (LocalDate) -> Unit, modif
     }
 }
 
-private fun heatTint(n: Int, p: MeanPalette): Color = when {
-    n < 1 -> p.hair
+internal fun heatTint(n: Int, p: MeanPalette): Color = when {
+    n < 1 -> if (p.dark) Color(0x16ffffff) else Color(0x1f777d6d)
     n < 3 -> lerp(p.paper, p.green, .28f)
     n < 6 -> lerp(p.paper, p.green, .55f)
     n < 10 -> lerp(p.paper, p.green, .86f)
@@ -348,11 +355,11 @@ private fun heatTint(n: Int, p: MeanPalette): Color = when {
 private fun HeatDay(date: LocalDate, count: Int, active: Boolean, today: Boolean, small: Boolean,
                     modifier: Modifier, pick: () -> Unit) {
     val p = meanPalette()
-    val shape = RoundedCornerShape(if (small) 5.dp else 10.dp)
+    val shape = RoundedCornerShape(if (small) 3.4.dp else 10.dp)
     val edge = if (active) p.ink else if (today) p.sun else Color.Transparent
     Box(modifier.semantics(mergeDescendants = true) {
         contentDescription = "${date.year} 年 ${date.monthValue} 月 ${date.dayOfMonth} 日，${count.coerceAtLeast(0)} 条" + if (today) "，今天" else ""
-    }.selectable(active, role = Role.Button, onClick = pick).padding(2.dp)
+    }.selectable(active, role = Role.Button, onClick = pick).padding(if (small) 1.5.dp else 2.dp)
         .background(if (active && !small) p.ink else heatTint(count, p), shape)
         .border(if (active) 2.dp else 1.dp, edge, shape), contentAlignment = Alignment.Center) {
         if (!small) Text("${date.dayOfMonth}", fontFamily = mathFont(), fontSize = 16.sp,
@@ -360,10 +367,126 @@ private fun HeatDay(date: LocalDate, count: Int, active: Boolean, today: Boolean
     }
 }
 
+/** Profile range is a trailing 365-day window, not a calendar year. */
+@Composable
+internal fun HeatCalendar(
+    counts: Map<LocalDate, Int>, onPick: (LocalDate) -> Unit, today: LocalDate, month: YearMonth?,
+    weeks: LazyListState, compact: Boolean, modifier: Modifier = Modifier
+) {
+    val p = meanPalette()
+    val oldest = today.minusDays(364)
+    val first = month?.atDay(1) ?: oldest
+    val monday = first.minusDays((first.dayOfWeek.value - 1).toLong())
+    val step = if (compact) 15.dp else 17.dp
+    if (month == null) {
+        Row(modifier.fillMaxWidth()) {
+            Column(Modifier.width(18.dp).padding(top = 23.dp)) {
+                "一 三 五 日".forEach { label ->
+                    Box(Modifier.height(step), contentAlignment = Alignment.CenterStart) {
+                        Text(label.toString(), fontSize = 10.sp, lineHeight = 12.sp, color = p.muted)
+                    }
+                }
+            }
+            // One lazy item per week. Month labels may extend over the following empty headings.
+            LazyRow(Modifier.weight(1f), state = weeks) {
+                items(53) { index ->
+                    val head = monday.plusWeeks(index.toLong())
+                    val label = if (head.dayOfMonth == 1) head else head.withDayOfMonth(1).plusMonths(1)
+                    Column(Modifier.width(step)) {
+                        Box(Modifier.height(23.dp), contentAlignment = Alignment.CenterStart) {
+                            if (!label.isBefore(first) && !label.isAfter(today) && label < head.plusDays(7)) {
+                                Text("${label.monthValue}月", fontSize = 10.sp, lineHeight = 13.sp, color = p.muted,
+                                    modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true), maxLines = 1)
+                            }
+                        }
+                        repeat(7) { row ->
+                            val d = head.plusDays(row.toLong())
+                            if (d < first || d > today) Spacer(Modifier.size(step))
+                            else HeatDay(d, counts[d] ?: 0, false, d == today, true, Modifier.size(step)) { onPick(d) }
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        Column(modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth()) {
+                "一二三四五六日".forEach { day ->
+                    Text(day.toString(), modifier = Modifier.weight(1f), textAlign = TextAlign.Center,
+                        fontSize = 12.sp, lineHeight = 22.sp, color = p.muted)
+                }
+            }
+            repeat((month.lengthOfMonth() + first.dayOfWeek.value + 5) / 7) { row ->
+                Row(Modifier.fillMaxWidth()) {
+                    repeat(7) { col ->
+                        val d = monday.plusDays((row * 7 + col).toLong())
+                        val slot = Modifier.weight(1f).height(if (compact) 30.dp else 36.dp)
+                        when {
+                            d.month != first.month -> Spacer(slot)
+                            d < oldest || d > today -> Box(slot, contentAlignment = Alignment.Center) {
+                                Text("${d.dayOfMonth}", color = p.muted.copy(.45f), fontFamily = mathFont(), fontSize = 15.sp)
+                            }
+                            else -> HeatDay(d, counts[d] ?: 0, false, d == today, false, slot) { onPick(d) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** 075. The profile and the interactive sample share the same illustration. */
 @Composable
-fun SleepingCat(modifier: Modifier = Modifier) {
-    DeskCat(3, modifier)
+fun SleepingCat(modifier: Modifier = Modifier, ribbon: Boolean = false) {
+    if (ribbon) BookCat(modifier) else DeskCat(3, modifier)
+}
+
+// The Agent illustration faces the opening of the page. Its tail curls around the sun.
+@Composable
+private fun BookCat(modifier: Modifier) {
+    val p = meanPalette()
+    val motion = motionEnabled()
+    var taps by remember { mutableIntStateOf(0) }
+    var awake by remember { mutableStateOf(false) }
+    LaunchedEffect(taps) {
+        if (taps > 0) { awake = true; delay(1100); awake = false }
+    }
+    val lift by animateFloatAsState(if (awake) 1f else 0f,
+        if (motion) spring(.67f, 255f) else snap(), label = "bookmark cat")
+    val surface = remember { outline("M4 80 Q60 76 164 78 M21 83 L141 83 M151 83 L158 83 M45 80 L63 80") }
+    val volume = remember { outline("M16 54 Q63 55 133 51 Q129 59 133 66 L17 68 Q22 63 16 54 Z M32 68 L143 66 Q139 72 143 78 L32 78 Q24 74 32 68 Z") }
+    val covers = remember { outline("M27 67 H46 Q37 74 46 79 L31 79 Q24 76 27 67 Z M18 53 L133 50 L133 53 L17 55 Z M17 66 L134 64 L133 67 L16 68 Z") }
+    val pages = remember { outline("M24 59 L84 58 M23 62 L79 61 M105 57 L124 56 Q128 61 124 63 L103 63 M49 71 L84 70 M48 74 L90 73 M109 70 L136 70 M113 74 L132 73") }
+    val marker = remember { outline("M96 59 L106 58 Q105 70 107 84 L101 80 L95 84 Z") }
+    val back = remember { outline("M47 53 C46 41 58 23 83 22 C108 20 118 38 120 51 Q92 54 47 53 Z") }
+    val tail = remember { outline("M111 43 C125 64 154 50 146 35 C141 26 128 35 136 41") }
+    val head = remember { outline("M33 49 Q29 43 36 36 L34 24 L46 31 L56 31 L69 25 L67 39 Q77 53 57 54 Q37 56 33 49 Z") }
+    val ears = remember { outline("M34 24 L46 31 L56 31 L69 25 L67 39 Q58 42 51 35 Q46 40 36 37 Z") }
+    val face = remember { outline("M39 42 Q42 45 45 42 M54 42 Q57 45 60 42 M47 46 Q49 49 50 46 Q52 49 54 46 M38 46 L30 44 M38 48 L29 49 M61 46 L70 44 M62 48 L71 50") }
+    val paws = remember { outline("M30 55 Q29 49 34 49 Q41 49 42 55 Z M61 55 Q61 48 68 49 Q74 49 74 54 Z M35 52 V55 M38 52 V55 M66 52 V55 M69 52 V55") }
+    val sparkles = remember { outline("M17 32 Q17 39 12 39 Q17 40 17 46 Q18 39 22 39 Q17 39 17 32 Z M150 18 V26 M146 22 H154") }
+    val snooze = remember { outline("M48 20 L53 19 L49 24 L55 23 M58 12 L65 11 L60 18 L67 17 M73 6 L81 4 L76 12 L84 10") }
+    Canvas(modifier.size(168.dp, 88.dp).semantics {
+        contentDescription = "睡在书堆上的小猫"; stateDescription = if (awake) "醒了" else "休息中"
+    }.clickable(remember { MutableInteractionSource() }, null, role = Role.Button, onClickLabel = "摸摸头") { taps++ }) {
+        illustrate(168f, 88f) {
+            drawCircle(if (p.dark) Color(0x996d4734) else Color(0xfffad9bf), 32f, Offset(119f, 39f))
+            drawPath(surface, p.ink, style = line(.9f))
+            drawPath(volume, p.paper); drawPath(volume, p.ink, style = line(1.35f))
+            drawPath(covers, p.ink); drawPath(pages, p.ink, style = line(.82f))
+            drawPath(marker, if (p.dark) p.sun else Color(0xffbc5632))
+            rotate(-13f * lift, Offset(111f, 43f)) { drawPath(tail, p.ink, style = line(6.2f)) }
+            drawPath(back, p.ink)
+            translate(top = -lift * 3.5f) {
+                drawPath(head, p.paper); drawPath(head, p.ink, style = line(1.35f))
+                drawPath(ears, p.ink); drawPath(face, p.ink, style = line(1.15f))
+                if (awake) { drawCircle(p.ink, 1.7f, Offset(42f, 42f)); drawCircle(p.ink, 1.7f, Offset(57f, 42f)) }
+            }
+            drawPath(paws, p.paper); drawPath(paws, p.ink, style = line(1.1f))
+            drawPath(sparkles, if (awake) p.sun else p.ink, style = line(.9f))
+            if (!awake) drawPath(snooze, p.muted, style = line(1.75f))
+        }
+    }
 }
 
 @Composable
@@ -403,7 +526,7 @@ private fun DeskCat(mode: Int, modifier: Modifier = Modifier) {
         .clickable(remember { MutableInteractionSource() }, null, role = Role.Button, onClickLabel = "摸摸头") { pets++ }) {
         illustrate(190f, 101f) {
             val pen = line(1.6f)
-            drawCircle(p.sun.copy(alpha = .77f), 29f, Offset(129f, 39f))
+            drawCircle(if (p.dark) p.sun.copy(alpha = .72f) else Color(0xffd88a68), 29f, Offset(129f, 39f))
             drawPath(stalks, p.ink, style = pen); drawPath(leaves, p.ink)
             drawPath(books, p.paper); drawPath(books, p.ink, style = pen)
             drawPath(pages, p.ink, style = line(1.08f))

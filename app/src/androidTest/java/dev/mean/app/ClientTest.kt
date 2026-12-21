@@ -22,7 +22,12 @@ class ClientTest {
         compose.onNodeWithContentDescription("日池").assertIsSelected();capture("01-day")
         compose.onNodeWithContentDescription("新建").performClick()
         compose.onNodeWithText("随手记").assertExists();capture("02-quick")
-        compose.onNodeWithContentDescription("收起快捷菜单").performClick()
+        compose.onNodeWithText("和 AI 对话").performClick()
+        compose.onNodeWithText("从哪里读起？").assertExists();capture("09-agent")
+        compose.onNodeWithText("看本周阅读数据").performScrollTo().performClick()
+        compose.onNodeWithText("近七天阅读").assertExists()
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithContentDescription("返回").performClick()
         listOf("收藏","书桌","我的").forEachIndexed{i,name->
             compose.onNode(hasContentDescription(name) and hasClickAction()).performClick().assertIsSelected()
             capture("0${i+3}-space")
@@ -47,5 +52,8 @@ class ClientTest {
         compose.onNode(hasContentDescription("收藏") and hasClickAction()).performClick()
         compose.onNodeWithText("渡口来信").assertExists()
         capture("08-shelf")
+        compose.onNodeWithText("渡口来信").performClick()
+        compose.onNodeWithText("清晨，船还没有来。",substring=true).assertExists()
+        capture("10-read")
     }
 }

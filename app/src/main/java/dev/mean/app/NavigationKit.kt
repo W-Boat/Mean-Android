@@ -38,14 +38,18 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -255,32 +259,76 @@ private class DockOutline(private val width: Float) {
 }
 
 private class DockGlyph(val body: Path, val detail: Path = Path())
+private fun navPath(commands: String): Path = PathParser().parsePathString(commands).toPath()
+
+// The same 28-unit masters are used for the outline and filled copies.
 private fun dockGlyphs(): List<DockGlyph> = listOf(
     DockGlyph(Path().apply {
-        moveTo(4f,12f); quadraticBezierTo(4f,10f,6f,8.5f); lineTo(12f,3.8f)
-        quadraticBezierTo(14f,2f,16f,3.8f); lineTo(22f,8.5f); quadraticBezierTo(24f,10f,24f,12f)
-        lineTo(23.7f,20f); quadraticBezierTo(23.5f,24f,19f,24f); lineTo(9f,24f)
-        quadraticBezierTo(4.5f,24f,4.3f,20f); close()
-    }, Path().apply { moveTo(11f,19f); quadraticBezierTo(14f,21f,17f,19f) }),
+        moveTo(3.9f,12.6f); quadraticBezierTo(3.9f,10.4f,5.5f,9.1f); lineTo(11.5f,4.1f)
+        quadraticBezierTo(14f,2f,16.5f,4.1f); lineTo(22.5f,9.1f); quadraticBezierTo(24.1f,10.4f,24.1f,12.6f)
+        lineTo(23.7f,20.2f); quadraticBezierTo(23.5f,24.5f,19.2f,24.5f); lineTo(8.8f,24.5f)
+        quadraticBezierTo(4.5f,24.5f,4.3f,20.2f); close()
+    }, navPath("M11 19.3 Q14 20.8 17 19.3")),
+    DockGlyph(navPath("M5.9 8 Q5.9 3.5 10.5 3.5 H17.5 Q22.1 3.5 22.1 8 V22.2 Q22.1 25.4 19.3 23.8 L15.1 21.1 Q14 20.4 12.9 21.1 L8.7 23.8 Q5.9 25.4 5.9 22.2 Z"),
+        navPath("M11.4 9.4 H16.6")),
+    DockGlyph(navPath("M14 7.2 C11 5.3 8 4.7 4.3 5.2 Q2.6 5.5 2.6 7.2 V20 Q2.6 21.7 4.4 21.5 C7.7 21 10.8 21.6 14 23.3 C17.2 21.6 20.3 21 23.6 21.5 Q25.4 21.7 25.4 20 V7.2 Q25.4 5.5 23.7 5.2 C20 4.7 17 5.3 14 7.2 Z"),
+        navPath("M14 7.4 V23")),
     DockGlyph(Path().apply {
-        moveTo(6f,8f); quadraticBezierTo(6f,3.5f,10.5f,3.5f); lineTo(17.5f,3.5f)
-        quadraticBezierTo(22f,3.5f,22f,8f); lineTo(22f,22f); quadraticBezierTo(22f,25f,19f,23.5f)
-        lineTo(15f,21f); quadraticBezierTo(14f,20.5f,13f,21f); lineTo(9f,23.5f); quadraticBezierTo(6f,25f,6f,22f); close()
-    }, Path().apply { moveTo(11.5f,9.5f); lineTo(16.5f,9.5f) }),
-    DockGlyph(Path().apply {
-        moveTo(14f,7f); quadraticBezierTo(9f,4.5f,4f,5f); quadraticBezierTo(2.5f,5f,2.5f,7f)
-        lineTo(2.5f,20f); quadraticBezierTo(2.5f,22f,4.5f,21.5f); quadraticBezierTo(9f,21f,14f,23.5f)
-        quadraticBezierTo(19f,21f,23.5f,21.5f); quadraticBezierTo(25.5f,22f,25.5f,20f)
-        lineTo(25.5f,7f); quadraticBezierTo(25.5f,5f,24f,5f); quadraticBezierTo(19f,4.5f,14f,7f); close()
-    }, Path().apply { moveTo(14f,7f); lineTo(14f,23f) }),
-    DockGlyph(Path().apply {
-        addOval(Rect(9f,3.5f,19f,13.5f)); moveTo(5f,22f); cubicTo(5f,15f,23f,15f,23f,22f)
-        quadraticBezierTo(23f,24.5f,20f,24.5f); lineTo(8f,24.5f); quadraticBezierTo(5f,24.5f,5f,22f); close()
+        addOval(Rect(8.9f,3.5f,19.1f,13.7f)); moveTo(4.9f,22.2f)
+        cubicTo(4.9f,18.7f,9.5f,16.9f,14f,16.9f); cubicTo(18.5f,16.9f,23.1f,18.7f,23.1f,22.2f)
+        quadraticBezierTo(23.1f,24.5f,20f,24.5f); lineTo(8f,24.5f); quadraticBezierTo(4.9f,24.5f,4.9f,22.2f); close()
     })
 )
 
+// Paint in the same density-independent coordinate system as the deformed silhouette.
+// A real blurred backdrop is supplied by the host. Never tint the glyphs with the pane.
+private class DockFinish(p: MeanPalette, width: Float, height: Float, val bubble: Boolean = false) {
+    private val fog = if (p.dark) Color.Black else Color(0xFF392E22)
+    private val shadow = if (p.dark) .065f else .022f
+    private val veil = p.paper.copy(alpha = if (p.dark) .82f else .78f)
+    private val pane = dockSurface(p, width, height)
+    private val edge = dockEdge(p, height)
+    private val shine = Brush.verticalGradient(
+        listOf(Color.White.copy(alpha = if (p.dark) .052f else .18f), Color.Transparent),
+        startY = 0f, endY = 13f
+    )
+    private val outer = Stroke(if (bubble) 22f else 17f, join = StrokeJoin.Round)
+    private val middle = Stroke(10f, join = StrokeJoin.Round)
+    private val contact = Stroke(4f, join = StrokeJoin.Round)
+    private val inner = Stroke(3.4f, join = StrokeJoin.Round)
+    private val rim = Stroke(1f, join = StrokeJoin.Round)
+
+    fun paint(scope: DrawScope, outline: Path) = with(scope) {
+        // Keep the soft shadow outside the glass, including when a finger dents its edge.
+        clipPath(outline, ClipOp.Difference) {
+            translate(0f, 5f) { drawPath(outline, fog, alpha = shadow, style = outer) }
+            translate(0f, 3f) { drawPath(outline, fog, alpha = shadow * 1.12f, style = middle) }
+            translate(0f, 1.4f) { drawPath(outline, fog, alpha = shadow * 1.24f, style = contact) }
+        }
+        if (bubble) drawPath(outline, veil)
+        drawPath(outline, pane)
+        clipPath(outline) { drawPath(outline, shine, style = inner) }
+        drawPath(outline, edge, style = rim)
+    }
+}
+
+private fun dockSurface(p: MeanPalette, w: Float, h: Float) = Brush.linearGradient(
+    0f to (if (p.dark) Color(0x85484944) else Color(0x96FFFFFF)),
+    .56f to (if (p.dark) Color(0x5730312D) else Color(0x40FFFFFF)),
+    1f to (if (p.dark) Color(0x72272825) else Color(0x69F7F6F3)),
+    start = Offset(w * .32f, 0f), end = Offset(w * .32f + h * .27f, h)
+)
+
+private fun dockEdge(p: MeanPalette, h: Float) = Brush.verticalGradient(
+    0f to Color.White.copy(alpha = if (p.dark) .23f else .94f),
+    .47f to Color.White.copy(alpha = if (p.dark) .09f else .54f),
+    1f to Color.White.copy(alpha = if (p.dark) .15f else .71f), endY = h
+)
+
+private fun dockInk(p: MeanPalette) = if (p.dark) Color(0xFFC6C6BD) else Color(0xFF474741)
+
 private fun DrawScope.paintDock(m: DockMotion, shell: DockOutline, glyphs: List<DockGlyph>, colors: MeanPalette,
-                                glass: Brush, indicator: Brush, line: Stroke) {
+                                glass: DockFinish, indicator: Brush, line: Stroke) {
     val cell = m.cell
     val pull = m.horizontal.x
     val left = if (m.pressed) max(0f, -pull) else if (m.active == 0) -pull else 0f
@@ -288,9 +336,7 @@ private fun DrawScope.paintDock(m: DockMotion, shell: DockOutline, glyphs: List<
     val y = m.vertical.x
     val slope = y * (m.x - 1.5f) * .57f / (cell * 4 + 12)
     shell.update(m, left, right, slope)
-    translate(0f, 3f) { drawPath(shell.path, Color.Black.copy(alpha = if (colors.dark) .15f else .035f)) }
-    drawPath(shell.path, glass)
-    drawPath(shell.path, Color.White.copy(alpha = if (colors.dark) .16f else .78f), style = Stroke(1f))
+    glass.paint(this, shell.path)
     val local = m.dent.x * max(0f, 1f - abs((m.x + .5f) * cell + 6f - m.contact) / cell)
     val width = min(cell - 2f, 58f) - abs(y) * .12f + min(4f, cell * .065f) * m.compression.x
     val height = (48f - max(0f, 51f - cell) - 6f * (left + right) / 21 + abs(y) * .3f - 10.8f * m.compression.x).coerceAtLeast(12f)
@@ -304,7 +350,7 @@ private fun DrawScope.paintDock(m: DockMotion, shell: DockOutline, glyphs: List<
         val tug = when (i) { 0 -> -left; 3 -> right; else -> 0f } * .63f
         val fade = ((width / 2 + 11f - abs(m.x - i) * cell) / 22f).coerceIn(0f, 1f)
         val alpha = if (i == m.active || !m.dragging && i == m.leaving) cosineWeight(1 - fade) else 0f
-        val stroke = lerp(colors.ink.copy(alpha = .8f), colors.milk, alpha)
+        val stroke = lerp(dockInk(colors), colors.milk, alpha)
         translate(cx + tug, cy) {
             scale(24f / 28 * (1 + .085f * w), 24f / 28 * (1 - .155f * w), Offset.Zero) {
                 translate(-14f,-14f) {
@@ -343,7 +389,7 @@ fun JellyDock(selected: Int, onSelect: (Int) -> Unit, onPlus: () -> Unit, expand
             Box(Modifier.weight(1f).height(60.dp).drawWithCache {
                 val shell = DockOutline(cell * 4 + 12)
                 val glyphs = dockGlyphs()
-                val glass = dockBrush(palette)
+                val glass = DockFinish(palette, cell * 4 + 12, 60f)
                 val ink = Brush.verticalGradient(if (palette.dark) listOf(Color(0xFFFFFFFA), Color(0xFFE7E7DF))
                     else listOf(Color(0xFF41423F), Color(0xFF232421), Color(0xFF191A18)), startY = 6f, endY = 54f)
                 val line = Stroke(1.85f, cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -415,6 +461,9 @@ private fun DockPlus(expanded: Boolean, round: Boolean, onPlus: () -> Unit) {
     val amount by animateFloatAsState(if (held && enabled) 1f else 0f, if (enabled) spring(.72f, 790f) else snap(), label = "plus pressure")
     val displacement by animateOffsetAsStateCompat(if (enabled) pull else Offset.Zero, held || !enabled)
     val shape = if (round) CircleShape else RoundedCornerShape(topStart = 32.dp, bottomStart = 32.dp)
+    val density = LocalDensity.current.density
+    val surface = remember(p, round, density) { dockSurface(p, 60f * density, (if (round) 60f else 52f) * density) }
+    val edge = remember(p, round, density) { dockEdge(p, (if (round) 60f else 52f) * density) }
     Box(Modifier.size(60.dp, if (round) 60.dp else 52.dp)
         .pointerInput(Unit) {
             awaitEachGesture {
@@ -447,9 +496,16 @@ private fun DockPlus(expanded: Boolean, round: Boolean, onPlus: () -> Unit) {
             rotationZ = -3f * displacement.y
             scaleX = 1f - .032f * amount - .13f * displacement.x - .045f * abs(displacement.y)
             scaleY = 1f - .036f * amount + .09f * abs(displacement.y) + .04f * displacement.x
-        }.shadow(5.dp, shape).background(dockBrush(p), shape).border(1.dp, Color.White.copy(alpha = if (p.dark) .14f else .65f), shape)
+        }.shadow(8.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = .12f),
+            spotColor = if (p.dark) Color(0x70000000) else Color(0x42352B1A))
+        .background(surface, shape).border(1.dp, edge, shape)
         .padding(end = if (round) 0.dp else 4.dp), contentAlignment = Alignment.Center) {
-        MeanIcon("plus", null, Modifier.size(24.dp).graphicsLayer { rotationZ = angle }, tint = p.ink.copy(alpha = .85f))
+        Canvas(Modifier.size(24.dp).graphicsLayer { rotationZ = angle }) {
+            val unit = size.minDimension / 28f
+            val radius = unit * 9.3f
+            drawLine(dockInk(p), center - Offset(radius, 0f), center + Offset(radius, 0f), 2.15f * unit, StrokeCap.Round)
+            drawLine(dockInk(p), center - Offset(0f, radius), center + Offset(0f, radius), 2.15f * unit, StrokeCap.Round)
+        }
     }
 }
 
@@ -685,11 +741,58 @@ fun WeekRuler(date: LocalDate, tasks: List<Task>, onPick: (LocalDate) -> Unit, m
     }
 }
 
+/** Hand-drawn shortcut artwork in the original 88 × 68 coordinate system. */
+@Composable
+private fun ShortcutSketch(writing: Boolean, p: MeanPalette) {
+    Spacer(Modifier.size(51.dp, 39.dp).drawWithCache {
+        val filled = if (writing) listOf(
+            navPath("M14 55 L21 16 L61 13 L63 54 Q63 57 59 57 L17 59 Z"),
+            navPath("M12 54 Q10 53 12 49 L20 14 Q20 12 23 12 L62 10 L57 44 L47 53 Z"),
+            navPath("M56 47 V6 Q61 2 66 6 L65 47 L60 57 Z"),
+            navPath("M56 14 V6 Q61 2 66 6 V14 Z M58 51 H63 L60 57 Z")
+        ) else listOf(
+            navPath("M12 53 L8 21 Q7 16 11 16 L29 13 L37 19 L67 16 Q71 15 71 20 L73 52 Z"),
+            navPath("M21 43 L19 16 L56 8 L62 45 Z"),
+            navPath("M29 41 L32 6 L57 8 L66 18 L64 43 Z"),
+            navPath("M14 56 Q13 55 14 51 L19 34 Q20 30 23 30 L77 28 Q81 28 79 33 L72 54 Q71 57 67 57 L19 59 Q15 59 14 56 Z")
+        )
+        val marks = if (writing) navPath("M47 53 L48 43 L57 44 M27 17 L29 8 M35 16 L37 7 M43 16 L45 6 M21 27 L39 26 M20 34 L31 33 M17 46 Q22 39 23 43 Q24 47 29 42 L33 43 M23 62 H52 M69 48 Q74 51 79 48 M70 54 L75 57")
+            else navPath("M57 9 L56 18 H65 M39 19 L49 20 M38 25 L56 26 M14 62 L44 61 M61 60 H69 M71 12 L75 7 M75 18 L81 16")
+        val detail = if (writing) navPath("M56 46 L60 44 L65 46 M60 18 V43")
+            else navPath("M40 34 L54 34 L53 49 L47 45 L40 49 Z")
+        val stroke = Stroke(2.15f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val unit = min(size.width / 88f, size.height / 68f)
+        onDrawBehind {
+            scale(unit, unit, Offset.Zero) {
+                drawPath(filled[0], p.ink)
+                drawPath(filled[1], p.paper); drawPath(filled[1], p.ink, style = stroke)
+                if (writing) {
+                    drawPath(marks, p.ink, style = stroke)
+                    rotate(38f, Offset(61f, 30f)) {
+                        drawPath(filled[2], p.paper); drawPath(filled[2], p.ink, style = stroke)
+                        drawPath(filled[3], p.ink); drawPath(detail, p.ink, style = stroke)
+                    }
+                } else {
+                    drawPath(filled[2], p.paper); drawPath(filled[2], p.ink, style = stroke)
+                    drawPath(marks, p.ink, style = stroke)
+                    drawPath(filled[3], p.paper); drawPath(filled[3], p.ink, style = stroke)
+                    drawPath(detail, p.ink, style = stroke)
+                }
+            }
+        }
+    })
+}
+
 @Composable
 fun QuickBubble(onWrite: () -> Unit, onCollect: () -> Unit, onAgent: () -> Unit, modifier: Modifier = Modifier) {
     val p = meanPalette()
     val motion = motionEnabled()
     val appear = remember { Animatable(if (motion) 0f else 1f) }
+    val tile = RoundedCornerShape(17.dp)
+    val pane = remember(p) {
+        Brush.linearGradient(listOf(p.milk.copy(alpha = .76f), p.milk.copy(alpha = .54f)))
+    }
+    val innerEdge = Color.White.copy(alpha = if (p.dark) .09f else .65f)
     LaunchedEffect(motion) {
         if (motion) appear.animateTo(1f, tween(360, easing = CubicBezierEasing(.18f,.72f,.26f,1f))) else appear.snapTo(1f)
     }
@@ -709,24 +812,37 @@ fun QuickBubble(onWrite: () -> Unit, onCollect: () -> Unit, onAgent: () -> Unit,
                 path.quadraticBezierTo(w,h-10,w-15,h-4); path.cubicTo(w-20,h-2,w-19,h+11,w-22,h+11)
                 path.cubicTo(w-25,h+11,w-30,h,w-40,h);path.lineTo(r,h);path.quadraticBezierTo(0f,h,0f,h-r)
                 path.lineTo(0f,r);path.quadraticBezierTo(0f,0f,r,0f);path.close()
-                val glass = dockBrush(p)
+                val glass = DockFinish(p, w, h, bubble = true)
                 onDrawBehind {
                     scale(density,density, Offset.Zero) {
-                        translate(0f,3f){drawPath(path, Color.Black.copy(alpha=.06f))}
-                        drawPath(path,glass);drawPath(path,Color.White.copy(alpha=if (p.dark) .14f else .8f), style=Stroke(1f))
+                        glass.paint(this, path)
                     }
                 }
             }.padding(start=8.dp,end=8.dp,top=8.dp,bottom=19.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(Modifier.fillMaxWidth().heightIn(min=58.dp).clip(RoundedCornerShape(17.dp)).background(p.wash)
-                    .gelPress().clickable(onClick=onAgent).padding(horizontal=15.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Text("和 AI 对话", color=p.ink,fontSize=16.sp,modifier=Modifier.weight(1f))
-                    MeanIcon("arrow",null,tint=p.muted)
+                Box(Modifier.fillMaxWidth().heightIn(min = 58.dp).gelPress().clip(tile)
+                    .background(pane).border(1.dp, innerEdge, tile)) {
+                    Row(Modifier.fillMaxWidth().align(Alignment.Center).clearAndSetSemantics { }
+                        .padding(start = 15.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("和 AI 对话", color = p.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f))
+                        SleepingCat(Modifier.size(83.dp, 47.dp))
+                        Spacer(Modifier.width(6.dp))
+                        MeanIcon("arrow", null, Modifier.size(17.dp), tint = p.muted)
+                    }
+                    // The decorative cat has its own touch target elsewhere. Here the entire row enters chat.
+                    Box(Modifier.matchParentSize().semantics { contentDescription = "和 AI 对话" }
+                        .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onAgent))
                 }
                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    listOf(Triple("folder","收藏",onCollect),Triple("pen","随手记",onWrite)).forEach { (icon,label,action) ->
-                        Column(Modifier.weight(1f).heightIn(min=78.dp).clip(RoundedCornerShape(17.dp)).background(p.wash)
-                            .gelPress().clickable(onClick=action).padding(9.dp),verticalArrangement=Arrangement.spacedBy(6.dp,Alignment.CenterVertically),horizontalAlignment=Alignment.CenterHorizontally){
-                            MeanIcon(icon,null,Modifier.size(27.dp));Text(label,color=p.ink,fontSize=14.sp)
+                    listOf("收藏" to onCollect, "随手记" to onWrite).forEachIndexed { index, (label, action) ->
+                        Column(Modifier.weight(1f).heightIn(min = 78.dp).gelPress().clip(tile)
+                            .background(pane).border(1.dp, innerEdge, tile)
+                            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = action)
+                            .padding(horizontal = 6.dp, vertical = 7.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            ShortcutSketch(index == 1, p)
+                            Text(label, color = p.ink, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
                         }
                     }
                 }

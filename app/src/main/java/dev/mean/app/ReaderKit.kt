@@ -235,12 +235,12 @@ fun ReadingPaper(
         Column(modifier.fillMaxSize().background(paper), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.widthIn(max = 780.dp).fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconAction("back", "返回", { leave() })
-                Text(if (immersive) note.displayTitle else "阅读", color = p.ink, fontSize = 18.sp, fontFamily = song(), maxLines = 1,
+                    Text(if (immersive) note.displayTitle else if(note.id<0) "示例" else "阅读", color = p.ink, fontSize = 18.sp, fontFamily = song(), maxLines = 1,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 if (!immersive) {
                     IconAction("book", "目录与批注", { outline = true })
                     IconAction("settings", "阅读排版", { settings = !settings })
-                    IconAction("pen", "编辑笔记", onEdit)
+                    IconAction("pen", if(note.id<0) "复制并编辑" else "编辑笔记", onEdit)
                     ReaderRibbon(note.starred, onStar)
                 }
                 IconAction(if (immersive) "close" else "expand", if (immersive) "退出专注阅读" else "专注阅读", {
@@ -251,6 +251,12 @@ fun ReadingPaper(
                 Modifier.widthIn(max = 760.dp).fillMaxWidth().weight(1f).verticalScroll(scroll)
                     .padding(start = 23.dp, end = 23.dp, top = 24.dp, bottom = 72.dp)
             ) {
+                sampleCover(note.id)?.let { cover ->
+                    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(cover), null,
+                        Modifier.fillMaxWidth().aspectRatio(1.56f).clip(RoundedCornerShape(20.dp)),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                    Spacer(Modifier.height(22.dp))
+                }
                 SelectionContainer {
                     Text(note.displayTitle, color = p.ink, fontFamily = song(), fontSize = 32.sp, lineHeight = 44.sp)
                 }

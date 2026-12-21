@@ -62,7 +62,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true; rc=$?; adb pull /sdcard/Android/data/dev.mean.app/files/ previews/ || true; exit $rc
+          script: bash .github/device-checks.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:

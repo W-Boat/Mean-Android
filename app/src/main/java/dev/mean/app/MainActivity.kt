@@ -19,7 +19,6 @@ import androidx.compose.runtime.saveable.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.unit.*
 import androidx.core.view.WindowCompat
@@ -58,7 +57,7 @@ class MainActivity: ComponentActivity(){
     var exportId by rememberSaveable{mutableLongStateOf(-1)}
     val state=rememberSaveableStateHolder();val ctx=LocalContext.current
     val host=remember{SnackbarHostState()};val scope=rememberCoroutineScope();val motion=motionEnabled()
-    val note=store.notes.firstOrNull{it.id==noteId}
+    val note=store.notes.firstOrNull{it.id==noteId} ?: if(noteId<0) sampleNotes.find{it.id==noteId} else null
     fun tell(text:String){scope.launch{host.currentSnackbarData?.dismiss();host.showSnackbar(text)}}
     val export=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")){uri->
         val draft=store.notes.firstOrNull{it.id==exportId}
@@ -71,7 +70,17 @@ class MainActivity: ComponentActivity(){
     }
     fun select(i:Int){quick=false;tab=i}
     fun agent(){quick=false;route="agent"}
-    fun edit(draft:Note?){quick=false;parent=if(route=="read")"read" else "";fresh=draft==null;noteId=draft?.id?:store.create();route="write"}
+    fun edit(draft:Note?){
+        quick=false
+        parent=if(route=="read")"read" else ""
+        fresh=draft==null
+        noteId=when {
+            draft==null -> store.create()
+            draft.id<0 -> store.create(draft.title,draft.body).also { tell("已复制到我的文稿") }
+            else -> draft.id
+        }
+        route="write"
+    }
     fun read(draft:Note){quick=false;noteId=draft.id;store.view(LocalDate.now());route="read"}
     fun close(){
         if(route=="write"&&fresh&&note!=null&&!note.starred&&note.title.isEmpty()&&note.body.isEmpty())store.remove(note.id)
@@ -81,22 +90,19 @@ class MainActivity: ComponentActivity(){
     BackHandler(quick||route.isNotEmpty()||tab!=0){when{quick->quick=false;route.isNotEmpty()->close();else->select(0)}}
     Box(Modifier.fillMaxSize()){
         if(route.isEmpty()){
-            AnimatedContent(tab,transitionSpec={if(motion)(fadeIn(tween(200))+slideInHorizontally(tween(230)){if(targetState>initialState)it/16 else -it/16}) togetherWith fadeOut(tween(130)) else EnterTransition.None togetherWith ExitTransition.None},label="space") { index->
+            AnimatedContent(tab,modifier=Modifier.fillMaxSize().dockFrost(),transitionSpec={if(motion)(fadeIn(tween(200))+slideInHorizontally(tween(230)){if(targetState>initialState)it/16 else -it/16}) togetherWith fadeOut(tween(130)) else EnterTransition.None togetherWith ExitTransition.None},label="space") { index->
                 Box(Modifier.fillMaxSize(),contentAlignment=Alignment.TopCenter){
                     state.SaveableStateProvider(index){
                         val frame=Modifier.widthIn(max=680.dp).fillMaxSize()
                         when(index){
-                            0->DayPage(LocalDate.ofEpochDay(selectedDay),{selectedDay=it.toEpochDay()},store.tasks,store.notes,store::putTask,store::removeTask,::edit,::read,::agent,frame)
-                            1->LibraryPage(store.notes,::read,store::star,{edit(null)},frame)
+                            0->DayPage(LocalDate.ofEpochDay(selectedDay),{selectedDay=it.toEpochDay()},store.tasks,store.notes,store::putTask,store::removeTask,::edit,::read,::agent,frame,onGallery={select(1)})
+                            1->GalleryPage(store.notes,::read,store::star,{edit(null)},frame)
                             2->DeskPage(store.notes,::edit,::read,::agent,{select(1)},frame)
                             3->ProfilePage(store.prefs,store::setPrefs,store.tasks,store.views,{selectedDay=it.toEpochDay();select(0)},{route="lab"},frame)
                         }
                     }
                 }
             }
-            val paper=meanPalette().bg
-            Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(116.dp).background(
-                Brush.verticalGradient(0f to Color.Transparent,.36f to paper.copy(.77f),1f to paper)))
             if(quick){
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(.11f)).clickable(interactionSource=null,indication=null){quick=false})
                 QuickBubble({edit(null)},{select(1)},::agent,Modifier.align(Alignment.BottomCenter).padding(bottom=95.dp))
@@ -105,7 +111,7 @@ class MainActivity: ComponentActivity(){
         }else Box(Modifier.widthIn(max=780.dp).fillMaxSize().align(Alignment.TopCenter)){
             when(route){
                 "lab"->NativeLab(::close)
-                "agent"->LocalAssistant(::close){text->store.create("提纲 · ${LocalDate.now()}",text);tell("已加入文稿库")}
+                "agent"->LocalAssistant(store.views,::close){text->store.create("提纲 · ${LocalDate.now()}",text);tell("已加入文稿库")}
                 else->if(note==null)LaunchedEffect(noteId){route=""} else key(note.id){
                     if(route=="read")ReadingPaper(note,store.prefs.fontSize,{store.star(note.id)},{edit(note)},::close,Modifier.fillMaxSize())
                     else WritingPad(note.title,note.body,
@@ -113,7 +119,7 @@ class MainActivity: ComponentActivity(){
                         {body->store.update(note.id,store.notes.firstOrNull{it.id==note.id}?.title?:note.title,body)},
                         store.prefs.fontSize,store.saved,{store.star(note.id)},note.starred,{
                             exportId=note.id;export.launch(note.displayTitle.take(80).replace('/','_')+".md")
-                        },::close,Modifier.fillMaxSize())
+                        },::close,Modifier.fillMaxSize(),onLibrary={close();route="";select(1)})
                 }
             }
         }
@@ -122,37 +128,52 @@ class MainActivity: ComponentActivity(){
     }
 }
 
-@Composable private fun LibraryPage(notes:List<Note>,open:(Note)->Unit,star:(Long)->Unit,add:()->Unit,modifier:Modifier){
-    val p=meanPalette();var q by rememberSaveable{mutableStateOf("")};var only by rememberSaveable{mutableStateOf(false)}
-    val matches=remember(q,only,notes){notes.matching(q,only)}
-    LazyColumn(modifier.imePadding(),contentPadding=PaddingValues(start=20.dp,end=20.dp,top=24.dp,bottom=132.dp),verticalArrangement=Arrangement.spacedBy(17.dp)){
-        item{Row(verticalAlignment=Alignment.CenterVertically){Text("收藏",fontFamily=song(),fontSize=40.sp,modifier=Modifier.weight(1f));IconAction("pen","新建文稿",add)}}
-        item{SearchBox(q,{q=it},"搜标题或正文")}
-        item{Segment(listOf("全部文稿  ${notes.size}","已收藏  ${notes.count{it.starred}}"),if(only)1 else 0,{only=it==1},Modifier.fillMaxWidth())}
-        item{NoteShelf(matches,open,{star(it.id)})}
-        if(matches.isEmpty())item{Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
-            Text(when{q.isNotBlank()->"换个词再找找";only->"在阅读时轻点书签，就能留在这里。";else->"记下今天想留下的一句话。"},color=p.muted,fontFamily=song())
-            MeanButton(if(q.isNotEmpty()||only)"查看全部" else "写一篇",{if(q.isNotEmpty()||only){q="";only=false}else add()})
-        }}
-    }
-}
-
-@Composable private fun LocalAssistant(back:()->Unit,save:(String)->Unit){
+@Composable private fun LocalAssistant(views: Map<LocalDate,Int>,back:()->Unit,save:(String)->Unit){
     val p=meanPalette();var draft by rememberSaveable{mutableStateOf("")};var run by rememberSaveable{mutableStateOf("")};var serial by rememberSaveable{mutableIntStateOf(0)}
     val scroll=rememberScrollState();val focus=LocalFocusManager.current
+    val scopeForMenu=rememberCoroutineScope()
     fun send(text:String){if(text.isBlank())return;run=text.trim();draft="";serial++;focus.clearFocus()}
     LaunchedEffect(serial){scroll.scrollTo(0)}
-    Column(Modifier.fillMaxSize().imePadding().padding(horizontal=16.dp)){
-        Row(Modifier.fillMaxWidth().heightIn(min=54.dp),verticalAlignment=Alignment.CenterVertically){
-            IconAction("back","返回",back);Spacer(Modifier.weight(1f));Text("Mean · Agent",fontSize=23.sp,fontFamily=song());Spacer(Modifier.weight(1f));IconAction("plus","新练习",{run="";serial++})
+    val choices=listOf("整理访谈提纲" to "核对原文", "看本周阅读数据" to "对比图表", "打开交互示例" to "排版预览", "安排阅读日程" to "检查冲突", "复习访谈摘录" to "随堂练习")
+    fun home(){focus.clearFocus();run="";serial++}
+    BackHandler(run.isNotEmpty()){home()}
+    Column(Modifier.fillMaxSize().imePadding().padding(horizontal=18.dp)){
+        Row(Modifier.fillMaxWidth().heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically){
+            IconAction("back","返回",{if(run.isBlank())back() else home()})
+            IconAction("lines","问题目录",{if(run.isBlank())scopeForMenu.launch{scroll.scrollTo(scroll.maxValue)} else home()})
+            Spacer(Modifier.weight(1f))
+            Text("Mean",fontSize=26.sp,fontFamily=mathFont());Text("  ·  Agent",fontSize=12.sp)
+            Spacer(Modifier.weight(1f))
+            IconAction("flask","交互示例",{send(choices[2].first)})
+            IconAction("plus","新练习",{home();draft=""},Modifier.clip(CircleShape).background(p.wash).border(1.dp,p.hair,CircleShape))
         }
-        Column(Modifier.weight(1f).verticalScroll(scroll).padding(vertical=20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(vertical=14.dp),verticalArrangement=Arrangement.Center){
             if(run.isBlank()){
-                SleepingCat(Modifier.align(Alignment.CenterHorizontally).padding(top=32.dp));Text("从哪里读起？",Modifier.align(Alignment.CenterHorizontally),fontSize=32.sp,fontFamily=song())
-                Text("使用内置资料演练整理过程，不会上传你的文字。",color=p.muted,fontSize=14.sp,modifier=Modifier.align(Alignment.CenterHorizontally))
-                Spacer(Modifier.height(14.dp))
-                listOf("整理访谈提纲","做一份阅读笔记").forEachIndexed{i,t->HorizontalDivider(color=p.hair);Row(Modifier.fillMaxWidth().gelPress().clickable{send(t)}.padding(10.dp),verticalAlignment=Alignment.CenterVertically){Text("0${i+1}",color=p.sun,fontFamily=mathFont());Text(t,Modifier.weight(1f).padding(horizontal=16.dp),fontSize=18.sp,fontFamily=song());MeanIcon("arrow",null)}}
-            }else key(serial){AgentRun(run,save,Modifier.fillMaxWidth())}
+                SleepingCat(Modifier.align(Alignment.CenterHorizontally).size(168.dp,88.dp),ribbon=true)
+                Text("从哪里读起？",Modifier.align(Alignment.CenterHorizontally).padding(top=10.dp),fontSize=33.sp,lineHeight=46.sp,fontFamily=song())
+                Text("写下问题，或从下面挑一项。",color=p.muted,fontFamily=song(),fontSize=15.sp,modifier=Modifier.align(Alignment.CenterHorizontally).padding(top=8.dp,bottom=26.dp))
+                choices.forEachIndexed{i,(title,hint)->
+                    HorizontalDivider(color=p.hair)
+                    Row(Modifier.fillMaxWidth().heightIn(min=55.dp).gelPress().clickable{send(title)}.padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically){
+                        Text("0${i+1}",color=p.sun,fontSize=13.sp,fontFamily=mathFont())
+                        Text(title,Modifier.weight(1f).padding(horizontal=13.dp),fontSize=17.sp,fontFamily=song())
+                        Text(hint,color=p.muted,fontSize=12.sp);MeanIcon("arrow",null,Modifier.padding(start=6.dp).size(16.dp),p.muted)
+                    }
+                }
+                HorizontalDivider(color=p.hair)
+            }else key(serial){
+                when(choices.indexOfFirst{it.first==run}){
+                    1->{
+                        val today=LocalDate.now()
+                        Text("近七天阅读",fontFamily=song(),fontSize=24.sp,modifier=Modifier.padding(bottom=18.dp))
+                        ReadingChart(List(7){views[today.minusDays(6L-it)]?:0})
+                    }
+                    2->SafeLayoutSample()
+                    3->ReadingPlanSample()
+                    4->StudySample()
+                    else->AgentRun(run,save,Modifier.fillMaxWidth())
+                }
+            }
         }
         PromptComposer(draft,{draft=it},{send(draft)},Modifier.fillMaxWidth());Text("本地演示 · 新提问将替换本轮练习",Modifier.align(Alignment.CenterHorizontally).padding(vertical=6.dp),fontSize=12.sp,color=p.muted)
     }

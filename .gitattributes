@@ -3,6 +3,7 @@ gradlew.bat text eol=crlf
 *.kt text eol=lf
 *.kts text eol=lf
 *.yml text eol=lf
+*.sh text eol=lf
 *.ttf binary
 *.otf binary
 *.jar binary

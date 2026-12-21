@@ -1,0 +1,22 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="320dp" android:height="200dp" android:viewportWidth="320" android:viewportHeight="200">
+    <path android:pathData="M0,0H320V200H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="170" android:startY="-12" android:endX="170" android:endY="136"
+                android:startColor="#7293A3" android:centerColor="#EBC4A4" android:endColor="#FFCE83"/>
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#FFF7D1" android:pathData="M175,92a13,13 0,1 0,26 0a13,13 0,1 0,-26 0"/>
+    <path android:fillColor="#BEA597" android:pathData="M0,76L19,83L32,81L43,90L54,89L77,97L96,87L120,91L136,94L146,92L182,108L208,104L215,95L230,96L249,84L271,88L305,71L320,66V140H0Z"/>
+    <path android:fillColor="#827E7B" android:pathData="M0,84L11,87L23,95L37,91L65,110L96,102L110,109L121,106L157,118L203,113L236,97L256,102L269,93L283,97L320,78V119H0Z"/>
+    <path android:fillColor="#45565D" android:pathData="M0,96L23,101L38,108L52,106L99,119H0ZM233,119L261,111L288,106L300,108L320,98V119Z"/>
+    <path android:pathData="M0,118H320V200H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="0" android:startY="118" android:endX="0" android:endY="200" android:startColor="#B1ADA0" android:endColor="#41626D"/>
+        </aapt:attr>
+    </path>
+    <path android:strokeColor="#88FFEBC4" android:strokeWidth="1.3" android:pathData="M155,119h61M174,122h25M182,125h26M165,129h34M178,132h15M169,137h41M172,142h20M185,147h15M163,153h29M188,161h22M158,169h25M179,181h18M187,195h40"/>
+    <path android:strokeColor="#4AAFD2D4" android:strokeWidth="0.7" android:pathData="M0,126h80M85,126h49M234,123h86M50,132h24M66,143h80M220,143h62M260,139h33M40,154h71M4,166h39M221,171h62M12,190h100M255,190h65M88,180h57"/>
+    <path android:strokeColor="#3B4644" android:strokeWidth="1.1" android:pathData="M114,48q3,0 5,2q2,-4 6,-4M135,53l3,2l4,-4M125,64l3,2l4,-4"/>
+</vector>

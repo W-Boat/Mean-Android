@@ -4,8 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -32,10 +30,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
@@ -56,10 +60,10 @@ import androidx.compose.ui.semantics.heading as markHeading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -101,7 +105,8 @@ fun DayPage(
     onWrite: (Note?) -> Unit,
     onRead: (Note) -> Unit,
     onAgent: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onGallery: (() -> Unit)? = null
 ) {
     val clock by rememberDayClock()
     val today = clock.toLocalDate()
@@ -109,9 +114,11 @@ fun DayPage(
     val dayTasks = remember(tasks, date) {
         tasks.filter { it.day == date }.sortedWith(compareBy<Task> { it.minute }.thenBy { it.id })
     }
-    val starred = remember(notes) { notes.asSequence().filter { it.starred }.take(3).toList() }
-    val latest = notes.firstOrNull()
+    val starred = remember(notes) { notes.filter { it.starred && it.id >= 0L } }
+    val latest = notes.firstOrNull { it.id >= 0L }
+    val recent = starred.ifEmpty { sampleNotes }.take(3)
     val reading = starred.firstOrNull() ?: latest
+        ?: sampleNotes.firstOrNull { it.id == -5L } ?: sampleNotes.firstOrNull()
     var weekly by rememberSaveable { mutableStateOf(false) }
     var editorMinute by rememberSaveable { mutableStateOf<Int?>(null) }
     var editorId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -130,12 +137,12 @@ fun DayPage(
     fun closeEditor() { editorMinute = null; editorId = null }
 
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        val narrow = maxWidth < 355.dp
+        val narrow = maxWidth < 360.dp
         val paired = maxWidth >= 620.dp && LocalDensity.current.fontScale <= 1.3f
         val side = if (narrow) 15.dp else 20.dp
         LazyColumn(
             modifier = Modifier.widthIn(max = 840.dp).fillMaxSize(),
-            contentPadding = PaddingValues(start = side, end = side, top = 26.dp, bottom = 128.dp),
+            contentPadding = PaddingValues(start = side, end = side, top = if (narrow) 24.dp else 26.dp, bottom = 128.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item(key = "date") {
@@ -166,8 +173,8 @@ fun DayPage(
                     edit = { openEditor(it.minute, it.id) },
                     check = { task, done -> onPut(task.id, task.day, task.minute, task.title, done) })
             }
-            if (starred.isNotEmpty()) {
-                item(key = "recent-saves") { DayBookmarks(starred, onRead) }
+            if (recent.isNotEmpty()) {
+                item(key = "recent-saves") { DayBookmarks(recent, onRead, onGallery) }
             }
             item(key = "folios") {
                 val write: @Composable (Modifier) -> Unit = { cardModifier ->
@@ -219,57 +226,65 @@ private fun DateHeading(date: LocalDate, weekly: Boolean, toggle: () -> Unit, on
     val family = mathFont()
     val step = if (weekly) 7L else 1L
     val fontScale = LocalDensity.current.fontScale
-    val controls: @Composable () -> Unit = {
-        Glass(radius = 30.dp) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconAction("prev", if (weekly) "上一周" else "前一天", { onDate(date.minusDays(step)) })
-                Box(Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp).clip(CircleShape).gelPress()
-                    .clickable(role = Role.Button) { onDate(today) }, contentAlignment = Alignment.Center) {
-                    Text(if (weekly) "本周" else "今天", color = p.ink, fontSize = 14.sp, maxLines = 1)
-                }
-                IconAction("next", if (weekly) "下一周" else "后一天", { onDate(date.plusDays(step)) })
-            }
-        }
-    }
-    val heading: @Composable (TextUnit) -> Unit = { size ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val narrow = maxWidth < 318.dp
+        // Reserve the control at the trailing edge. The date and weekday always share one line.
+        val pill = if (narrow) 90.dp else 98.dp
+        val headerScale = fontScale.coerceAtMost(1.13f) / fontScale
+        val available = (maxWidth.value - pill.value - 76f) / 2.4f
+        val dateSize = minOf(available, if (narrow) 35f else if (maxWidth < 540.dp) 46f else 60f)
+            .coerceAtLeast(23f)
+        val size = (dateSize / fontScale).sp
+        val tilt by animateFloatAsState(if (weekly) -90f else 90f, tween(if (motion) 240 else 0), label = "week disclosure")
+        Row(Modifier.fillMaxWidth().heightIn(min = if (narrow) 42.dp else 50.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.clearAndSetSemantics { markHeading(); contentDescription = shortDate(date) },
                 verticalAlignment = Alignment.CenterVertically) {
-                val style = TextStyle(color = p.ink, fontSize = size, fontFamily = family, lineHeight = size * 1.1f)
+                val style = TextStyle(color = p.ink, fontSize = size, fontFamily = family,
+                    fontWeight = FontWeight.Bold, lineHeight = size * 1.04f)
                 val numbers = twoDigits(date.monthValue) + "." + twoDigits(date.dayOfMonth)
                 numbers.forEach { digit ->
-                    if (digit == '.') Text(".", style = style, color = p.sun)
-                    else if (!motion) Text(digit.toString(), style = style)
+                    if (digit == '.') Text(".", style = style, color = p.sun, maxLines = 1)
+                    else if (!motion) Text(digit.toString(), style = style, maxLines = 1)
                     else AnimatedContent(targetState = digit, transitionSpec = {
                         val sign = if (targetState > initialState) 1 else -1
                         (slideInVertically(tween(210)) { it * sign } + fadeIn(tween(150))) togetherWith
                             (slideOutVertically(tween(180)) { -it * sign } + fadeOut(tween(145)))
-                    }, label = "date digit") { c -> Text(c.toString(), style = style) }
+                    }, label = "date digit") { c -> Text(c.toString(), style = style, maxLines = 1) }
                 }
             }
-            Spacer(Modifier.width(8.dp))
-            Column(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).gelPress()
-                .semantics { stateDescription = if (weekly) "周视图" else "日视图" }
-                .clickable(role = Role.Button, onClickLabel = if (weekly) "切换日视图" else "切换周视图", onClick = toggle),
-                verticalArrangement = Arrangement.Center) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(weekName(date), color = p.ink, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 1)
-                    val tilt by animateFloatAsState(if (weekly) -90f else 90f, tween(if (motion) 240 else 0), label = "week disclosure")
-                    MeanIcon("next", null, Modifier.size(15.dp).rotate(tilt), p.muted)
+            Spacer(Modifier.width(if (narrow) 6.dp else 9.dp))
+            Box(Modifier.weight(1f),contentAlignment=Alignment.CenterStart) {
+                Column(Modifier.heightIn(min=42.dp).clip(RoundedCornerShape(12.dp)).gelPress()
+                    .semantics { stateDescription = if (weekly) "周视图" else "日视图" }
+                    .clickable(role = Role.Button, onClickLabel = if (weekly) "切换日视图" else "切换周视图", onClick = toggle),
+                    verticalArrangement = Arrangement.Center) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(weekName(date), color=p.ink, fontWeight=FontWeight.SemiBold,
+                            fontSize=((if(narrow) 12 else 14) * headerScale).sp, lineHeight=(19*headerScale).sp,maxLines=1)
+                        Spacer(Modifier.width(4.dp))
+                        MeanIcon("next",null,Modifier.size(13.dp).rotate(tilt),p.muted)
+                    }
+                    Text("${date.year} 年", color=p.muted, fontSize=(11*headerScale).sp, lineHeight=(16*headerScale).sp, maxLines=1)
                 }
-                Text("${date.year} 年", color = p.muted, fontSize = 12.sp, lineHeight = 17.sp, maxLines = 1)
             }
-        }
-    }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val single = maxWidth.value >= 148f + 151f * fontScale && fontScale <= 1.35f
-        val size = ((maxWidth.value - (if (single) 150f else 4f) - 70 * fontScale) / 2.4f / fontScale)
-            .coerceIn(32f, if (maxWidth < 560.dp) 53f else 76f).sp
-        if (single) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween) { heading(size); controls() }
-        else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            heading(size)
-            Box(Modifier.align(Alignment.End)) { controls() }
+            Box(Modifier.width(pill).height(44.dp),contentAlignment=Alignment.Center) {
+                Box(Modifier.fillMaxWidth().height(38.dp).shadow(7.dp,CircleShape,false,Color.Black.copy(.06f),Color.Black.copy(.07f))
+                    .background(p.wash,CircleShape).border(1.dp,Color.White.copy(if(p.dark) .16f else .8f),CircleShape))
+                Row(Modifier.fillMaxSize(),verticalAlignment=Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f).fillMaxHeight().gelPress().clip(CircleShape)
+                        .clickable(role=Role.Button) { onDate(date.minusDays(step)) },contentAlignment=Alignment.Center) {
+                        MeanIcon("prev",if(weekly) "上一周" else "前一天",Modifier.size(17.dp))
+                    }
+                    Box(Modifier.width(33.dp).fillMaxHeight().gelPress().clip(CircleShape)
+                        .clickable(role = Role.Button) { onDate(today) },contentAlignment=Alignment.Center) {
+                        Text("今天", color=p.ink, fontSize=(13*headerScale).sp,fontWeight=FontWeight.Medium,maxLines=1)
+                    }
+                    Box(Modifier.weight(1f).fillMaxHeight().gelPress().clip(CircleShape)
+                        .clickable(role=Role.Button) { onDate(date.plusDays(step)) },contentAlignment=Alignment.Center) {
+                        MeanIcon("next",if(weekly) "下一周" else "后一天",Modifier.size(17.dp))
+                    }
+                }
+            }
         }
     }
 }
@@ -277,26 +292,29 @@ private fun DateHeading(date: LocalDate, weekly: Boolean, toggle: () -> Unit, on
 @Composable
 private fun DayAgenda(tasks: List<Task>, add: () -> Unit, edit: (Task) -> Unit, check: (Task, Boolean) -> Unit) {
     val p = meanPalette()
-    Glass(Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("当日安排", fontSize = 19.sp, color = p.ink, fontFamily = song(), modifier = Modifier.weight(1f).semantics { markHeading() })
+    Glass(Modifier.fillMaxWidth(), radius = 25.dp) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min=44.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("当日安排", fontSize = 18.sp, lineHeight=25.sp, color = p.ink, fontFamily = song(), modifier = Modifier.weight(1f).semantics { markHeading() })
                 if (tasks.isNotEmpty()) {
                     val done = tasks.count { it.done }
                     Text("$done / ${tasks.size}", color = p.muted, fontFamily = mathFont(), fontSize = 15.sp,
                         modifier = Modifier.padding(horizontal = 5.dp).clearAndSetSemantics { contentDescription = "已完成 $done 项，共 ${tasks.size} 项" })
                 }
-                Row(Modifier.heightIn(min = 44.dp).clip(CircleShape).gelPress().clickable(role = Role.Button, onClickLabel = "添加待办", onClick = add)
-                    .padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    MeanIcon("plus", null, Modifier.size(16.dp))
-                    Text("待办", color = p.ink, fontSize = 14.sp)
+                Box(Modifier.heightIn(min=44.dp).gelPress().clickable(role=Role.Button,onClickLabel="添加待办",onClick=add),contentAlignment=Alignment.Center) {
+                    Row(Modifier.heightIn(min=32.dp).shadow(5.dp,CircleShape,false,Color.Black.copy(.05f),Color.Black.copy(.07f))
+                        .background(p.wash,CircleShape).border(1.dp,Color.White.copy(if(p.dark).14f else .88f),CircleShape)
+                        .padding(horizontal=11.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                        MeanIcon("plus", null, Modifier.size(15.dp))
+                        Text("待办", color = p.ink, fontSize = 12.sp,lineHeight=17.sp,fontWeight=FontWeight.Medium)
+                    }
                 }
             }
             if (tasks.isEmpty()) {
-                Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth().heightIn(min=40.dp).padding(bottom=4.dp),verticalAlignment=Alignment.CenterVertically,
+                    horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     EmptyPlanArt()
-                    Text("这天还没有安排", color = p.muted, fontFamily = song(), fontSize = 16.sp)
+                    Text("这天还没有安排", color = p.muted, fontFamily = song(), fontSize = 16.sp,lineHeight=23.sp)
                 }
             }
             tasks.forEach { task -> key(task.id) {
@@ -329,29 +347,76 @@ private fun EmptyPlanArt() {
         lineTo(50f,30f); lineTo(43f,24f); lineTo(37f,27f); lineTo(37f,18f); lineTo(73f,4f); lineTo(43f,24f)
         moveTo(5f,19f); lineTo(16f,22f); moveTo(6f,10f); lineTo(9f,10f)
     } }
-    Canvas(Modifier.size(94.dp,38.dp)) {
+    val wing = remember { Path().apply {
+        moveTo(37f,18f);lineTo(73f,4f);lineTo(44f,23f);lineTo(37f,27f);close()
+    } }
+    Canvas(Modifier.size(65.dp,27.dp)) {
         scale(size.width / 94, size.height / 38, Offset.Zero) {
-            drawPath(outline,p.muted,style=Stroke(width=1.35f,cap=StrokeCap.Round,join=StrokeJoin.Round))
+            val ink = p.ink.copy(alpha=.8f)
+            drawPath(wing,ink)
+            drawPath(outline,ink,style=Stroke(width=1.35f,cap=StrokeCap.Round,join=StrokeJoin.Round))
         }
     }
 }
 
 @Composable
-private fun DayBookmarks(notes: List<Note>, onRead: (Note) -> Unit) {
+private fun DayBookmarks(notes: List<Note>, onRead: (Note) -> Unit, onGallery: (() -> Unit)?) {
     val p = meanPalette()
-    Glass(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
-            Text("最近收藏", Modifier.padding(vertical = 7.dp).semantics { markHeading() }, fontFamily = song(), fontSize = 19.sp, color = p.ink)
+    Glass(Modifier.fillMaxWidth(),radius=25.dp) {
+        Column(Modifier.padding(horizontal=17.dp,vertical=7.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min=42.dp).clip(RoundedCornerShape(12.dp)).gelPress()
+                .clickable(role=Role.Button, onClickLabel=if(onGallery!=null) "打开收藏" else "查看最近一条收藏") {
+                    if (onGallery != null) onGallery() else notes.firstOrNull()?.let(onRead)
+                },verticalAlignment=Alignment.CenterVertically) {
+                Text("最近收藏",Modifier.semantics { markHeading() },fontFamily=song(),fontSize=18.sp,lineHeight=25.sp,color=p.ink)
+                if(notes.isNotEmpty() && notes.all { it.id < 0L }) {
+                    Spacer(Modifier.width(12.dp))
+                    Text("内置示例",color=p.muted.copy(alpha=.78f),fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
+                } else Spacer(Modifier.weight(1f))
+                MeanIcon("next",null,Modifier.size(18.dp),p.muted)
+            }
             notes.forEachIndexed { i, note ->
                 if (i != 0) Spacer(Modifier.fillMaxWidth().height(1.dp).background(p.hair))
-                Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).clickable(role=Role.Button) { onRead(note) },
+                Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clip(RoundedCornerShape(9.dp)).clickable(role=Role.Button) { onRead(note) },
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MeanIcon("bookmark", null, Modifier.size(18.dp), p.muted)
+                    DayEntryIcon(note.id)
                     Text(note.displayTitle, Modifier.weight(1f), color=p.ink, fontFamily=song(), fontSize=16.sp, maxLines=1, overflow=TextOverflow.Ellipsis)
                     val day = Instant.ofEpochMilli(note.updated).atZone(ZoneId.systemDefault()).toLocalDate()
-                    Text("${twoDigits(day.monthValue)} / ${twoDigits(day.dayOfMonth)}", fontFamily = mathFont(), color=p.muted,fontSize=13.sp)
+                    Text("${twoDigits(day.monthValue)} / ${twoDigits(day.dayOfMonth)}", color=p.muted,fontSize=12.sp,maxLines=1)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DayEntryIcon(id: Long) {
+    val p = meanPalette()
+    if (id !in -3L..-1L) {
+        MeanIcon("bookmark", null, Modifier.size(18.dp), p.muted)
+        return
+    }
+    val glyph = remember(id) { Path().apply {
+        when (id) {
+            -1L -> {
+                addRoundRect(RoundRect(Rect(3f,3f,21f,21f),CornerRadius(4f)))
+                moveTo(3f,16f);lineTo(8f,11f);lineTo(14f,17f);lineTo(17f,14f);lineTo(21f,18f)
+                addOval(Rect(14f,7f,16.5f,9.5f))
+            }
+            -2L -> {
+                moveTo(4f,8f);lineTo(4f,5f);lineTo(20f,5f);lineTo(20f,8f)
+                moveTo(12f,5f);lineTo(12f,20f);moveTo(8f,20f);lineTo(16f,20f)
+            }
+            else -> {
+                moveTo(6f,13f);cubicTo(6f,5f,18f,5f,18f,13f)
+                moveTo(2f,13f);lineTo(22f,13f);moveTo(6f,17f);lineTo(18f,17f)
+                moveTo(9f,21f);lineTo(15f,21f);moveTo(12f,3f);lineTo(12f,4f)
+            }
+        }
+    } }
+    Canvas(Modifier.size(18.dp)) {
+        scale(size.width/24f, size.height/24f, Offset.Zero) {
+            drawPath(glyph,p.muted,style=Stroke(1.7f,cap=StrokeCap.Round,join=StrokeJoin.Round))
         }
     }
 }
@@ -360,7 +425,7 @@ private fun DayBookmarks(notes: List<Note>, onRead: (Note) -> Unit) {
 private fun DayFolio(note: Note?, writing: Boolean, open: () -> Unit, newDraft: (() -> Unit)?, modifier: Modifier) {
     val p=meanPalette()
     val heading = if (writing) "接着写" else "接着读"
-    val title = note?.displayTitle ?: if (writing) "新文稿" else "找点灵感"
+    val title = note?.displayTitle ?: if (writing) "写下第一句话" else "找点灵感"
     val action = when {
         note == null && writing -> "开始写作"
         note == null -> "和 AI 对话"
@@ -369,29 +434,53 @@ private fun DayFolio(note: Note?, writing: Boolean, open: () -> Unit, newDraft: 
     }
     val excerpt = remember(note) {
         val body = note?.body.orEmpty().trimStart()
-        if (note != null && note.title.isBlank()) body.substringAfter('\n', "").trimStart().take(180) else body.take(180)
+        val text = if (note != null && note.title.isBlank()) body.substringAfter('\n', "").trimStart() else body
+        text.take(180).lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
     }
     Box(modifier) {
-        Glass(Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth().padding(start=18.dp,end=12.dp,top=8.dp,bottom=8.dp)) {
+        Glass(Modifier.fillMaxWidth(), radius=25.dp) {
+            Column(Modifier.fillMaxWidth().heightIn(min=147.dp).folioPaper(writing,p)
+                .padding(start=18.dp,end=16.dp,top=5.dp,bottom=8.dp)) {
                 Row(Modifier.fillMaxWidth().heightIn(min=44.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(heading, Modifier.weight(1f).padding(start=if(writing) 25.dp else 0.dp).semantics { markHeading() },
-                        color=p.muted,fontFamily=song(),fontSize=18.sp)
+                    Text(heading, Modifier.weight(1f).padding(start=if(writing) 22.dp else 0.dp).semantics { markHeading() },
+                        color=p.muted,fontFamily=song(),fontSize=17.sp,lineHeight=24.sp)
                     if(note!=null && writing && newDraft!=null) IconAction("plus","新建文稿",newDraft)
+                    if(!writing) Box(Modifier.size(44.dp).clip(CircleShape).gelPress().clickable(role=Role.Button,onClick=open),
+                        contentAlignment=Alignment.CenterEnd) { MeanIcon("next",action,Modifier.size(18.dp),p.muted) }
                 }
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role=Role.Button,onClickLabel=action,onClick=open)
-                    .padding(end=6.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                    Text(title,fontFamily=song(),fontSize=25.sp,lineHeight=32.sp,color=p.ink,maxLines=2,overflow=TextOverflow.Ellipsis)
-                    if(excerpt.isNotBlank()) Text(excerpt,fontFamily=song(),fontSize=16.sp,lineHeight=26.sp,color=p.muted,maxLines=2,overflow=TextOverflow.Ellipsis)
+                    .padding(end=6.dp)) {
+                    Text(title,fontFamily=song(),fontSize=24.sp,lineHeight=32.sp,color=p.ink,maxLines=2,overflow=TextOverflow.Ellipsis)
+                    if(excerpt.isNotBlank()) Text(excerpt,Modifier.padding(top=5.dp),fontFamily=song(),fontSize=15.sp,lineHeight=25.sp,color=p.muted,maxLines=2,overflow=TextOverflow.Ellipsis)
+                    else Spacer(Modifier.height(19.dp))
                     Row(Modifier.heightIn(min=39.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-                        val tint=if(writing)p.sun else p.green
-                        Text(action,fontSize=14.sp,color=tint)
-                        MeanIcon("arrow",null,Modifier.size(18.dp),tint)
+                        Text(action,fontSize=13.sp,color=p.muted)
+                        MeanIcon("arrow",null,Modifier.size(16.dp),p.ink.copy(alpha=.82f))
                     }
                 }
             }
         }
-        if (writing) FolioWire(Modifier.offset(x=19.dp,y=(-8).dp).rotate(21f))
+        if (writing) FolioWire(Modifier.offset(x=18.dp,y=(-10).dp).rotate(22f))
+    }
+}
+
+private fun Modifier.folioPaper(writing: Boolean, p: MeanPalette): Modifier = drawWithCache {
+    val tint = if(writing) Color(0xFFE4B876) else Color(0xFF79AEA2)
+    val light = Brush.radialGradient(
+        listOf(tint.copy(alpha=if(p.dark) .15f else .19f),tint.copy(alpha=.065f),Color.Transparent),
+        center=Offset(size.width*.93f,size.height*1.14f),radius=size.width*.83f)
+    val fold = 20.dp.toPx()
+    val corner = Path().apply {
+        moveTo(size.width-fold,size.height)
+        quadraticBezierTo(size.width-fold*.51f,size.height-fold*.32f,size.width-fold*.66f,size.height-fold*.67f)
+        quadraticBezierTo(size.width-fold*.39f,size.height-fold*.48f,size.width,size.height-fold)
+        lineTo(size.width,size.height);close()
+    }
+    val crease = Brush.linearGradient(listOf(p.ink.copy(alpha=.1f),p.paper.copy(alpha=.85f)),
+        Offset(size.width-fold*.7f,size.height-fold*.7f),Offset(size.width,size.height))
+    onDrawBehind {
+        drawRect(light)
+        drawPath(corner,crease)
     }
 }
 

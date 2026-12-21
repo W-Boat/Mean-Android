@@ -309,6 +309,12 @@ class MeanStore internal constructor(application: Application, databaseName: Str
     fun star(id: Long) {
         val now = System.currentTimeMillis()
         session.change { state ->
+            if (id < 0) {
+                val sample = sampleNotes.firstOrNull { it.id == id } ?: return@change state
+                val others = state.notes.filterNot { it.id == id }
+                return@change if (others.size < state.notes.size) state.copy(notes = others)
+                else state.copy(notes = listOf(sample.copy(updated = state.timestamp(now), starred = true)) + others)
+            }
             val old = state.notes.find { it.id == id } ?: return@change state
             val note = old.copy(starred = !old.starred, updated = state.timestamp(now))
             state.copy(notes = listOf(note) + state.notes.filterNot { it.id == id })
